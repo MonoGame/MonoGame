@@ -12,6 +12,8 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     [ContentImporter(".fx", DisplayName = "Effect Importer - MonoGame", DefaultProcessor = "EffectProcessor")]
     public class EffectImporter : ContentImporter<EffectContent>
     {
+        public override ushort ConcurrencyLimit { get; set; } = 0;
+
         /// <summary>
         /// Called by the XNA Framework when importing an .fx file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.
         /// </summary>

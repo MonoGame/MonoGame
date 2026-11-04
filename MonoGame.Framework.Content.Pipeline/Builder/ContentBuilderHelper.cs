@@ -7,6 +7,7 @@ using Microsoft.Xna.Framework.Content.Pipeline;
 using MonoGame.Framework.Content.Pipeline.Builder.Server;
 using MonoGame.Framework.Utilities;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.Reflection;
@@ -80,6 +81,7 @@ static class ContentBuilderHelper
     private static readonly List<FileEndingImporterPair> _importers = [];
     private static readonly List<ProcessorInfo> _processors = [];
     private static readonly Dictionary<Type, List<ServerPropertyInfo>> _serverOptions = [];
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _comparableProperties = new();
 
     public static ISerializer Serializer { get; set; } = null!;
 
@@ -90,6 +92,7 @@ static class ContentBuilderHelper
         _importers.Clear();
         _processors.Clear();
         _serverOptions.Clear();
+        _comparableProperties.Clear();
 
         var assemblies = AppDomain.CurrentDomain.GetAssemblies();
 
@@ -235,11 +238,12 @@ static class ContentBuilderHelper
                 }
             }
         }
-        else // deal with complex objects by checking each property
+        else // Deal with complex objects by checking each property.
         {
-            foreach (var prop in obj1.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            var propertiesToCompare = GetComparableProperties(obj1.GetType());
+            foreach (var prop in propertiesToCompare)
             {
-                if (prop.CanRead && prop.GetIndexParameters().Length == 0 && !ArePropsEqual(prop.GetValue(obj1), prop.GetValue(obj2)))
+                if (!ArePropsEqual(prop.GetValue(obj1), prop.GetValue(obj2)))
                 {
                     return false;
                 }
@@ -247,6 +251,27 @@ static class ContentBuilderHelper
         }
 
         return true;
+    }
+
+    private static PropertyInfo[] GetComparableProperties(Type type)
+    {
+        return _comparableProperties.GetOrAdd(type, static t =>
+        {
+            var properties = t.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+            var result = new List<PropertyInfo>(properties.Length);
+            foreach (var prop in properties)
+            {
+                if (prop.CanRead
+                    && prop.GetIndexParameters().Length == 0
+                    && prop.GetCustomAttribute<YamlIgnoreAttribute>() == null)
+                {
+                    result.Add(prop);
+                }
+            }
+
+            return [.. result];
+        });
     }
 
     public static void HashTypeAndProperties(object? importerOrProcessor, ref Hash hash)

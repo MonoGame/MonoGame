@@ -298,50 +298,6 @@ namespace MonoGame.Tests.ContentPipeline
         }
 
         [Test]
-        public void ParallelBuild_CircularDependency_SameThreadAndCrossThread_DetectsCycleWithoutDeadlock()
-        {
-            using var workspace = new TempWorkspace();
-
-            // Self-cycle: self_cycle.txt -> self_cycle.txt
-            workspace.WriteSourceFile("self_cycle.txt", "self_cycle.txt");
-
-            var selfCycleBuilder = new TestContentBuilder(() =>
-            {
-                var collection = new ContentCollection();
-                collection.Include("self_cycle.txt", new TextImporter(), new SelfCycleProcessor());
-
-                return collection;
-            });
-
-            var selfSucceeded = workspace.RunBuilder(selfCycleBuilder, maxDegreeOfParallelism: 2);
-
-            Assert.IsFalse(selfSucceeded);
-            Assert.GreaterOrEqual(selfCycleBuilder.FailedToBuild, 1u);
-
-            // Cross-thread cycle: cycle_a.txt -> cycle_b.txt and cycle_b.txt -> cycle_a.txt
-            using var crossWorkspace = new TempWorkspace();
-            crossWorkspace.WriteSourceFile("cycle_a.txt", "cycle_b.txt");
-            crossWorkspace.WriteSourceFile("cycle_b.txt", "cycle_a.txt");
-
-            var crossCycleBuilder = new TestContentBuilder(() =>
-            {
-                var collection = new ContentCollection();
-                collection.Include<WildcardRule>("cycle_*.txt",
-                    () => new TextImporter(),
-                    () => new CrossThreadCycleProcessor());
-
-                return collection;
-            });
-
-            var buildTask = Task.Run(() => crossWorkspace.RunBuilder(crossCycleBuilder, maxDegreeOfParallelism: 2));
-            var completedInTime = buildTask.Wait(TimeSpan.FromSeconds(10));
-
-            Assert.IsTrue(completedInTime, $"Cross-thread circular dependency deadlocked instead of throwing {nameof(PipelineException)}!");
-            Assert.IsFalse(buildTask.Result);
-            Assert.GreaterOrEqual(crossCycleBuilder.FailedToBuild, 1u);
-        }
-
-        [Test]
         public void ParallelBuild_RuleImporterAndProcessorFactories_IsolateStatePerFile()
         {
             using var workspace = new TempWorkspace();
@@ -707,6 +663,824 @@ namespace MonoGame.Tests.ContentPipeline
             Assert.IsTrue(succeeded);
             Assert.AreEqual(0u, builder.FailedToBuild);
             Assert.AreEqual(1, TextProcessor.ProcessCount);
+        }
+
+        [Test]
+        public void ConcurrencyLimit_SharedChildAcrossParents_SameLimitedType_DoesNotHang()
+        {
+            ConcurrencyProbe.Reset();
+            using var topLevelEntered = new ManualResetEventSlim(false);
+            using var childImportedByScene = new ManualResetEventSlim(false);
+            SharedChildPrefabProcessor.TopLevelEnteredSignal = topLevelEntered;
+            SharedChildPrefabProcessor.ProceedToBuildChildSignal = childImportedByScene;
+            SignalingTextImporter.ImportedSignal = childImportedByScene;
+
+            try
+            {
+                using var workspace = new TempWorkspace();
+                workspace.WriteSourceFile("parent_prefab.txt", "prefab-root");
+                workspace.WriteSourceFile("parent_scene.txt", "scene-root");
+                workspace.WriteSourceFile("shared_sub.txt", "shared-child-payload");
+
+                var builder = new TestContentBuilder(() =>
+                {
+                    var collection = new ContentCollection();
+                    collection.Include(
+                        "parent_prefab.txt",
+                        new TextImporter(),
+                        new SharedChildPrefabProcessor { ChildRelativePath = "shared_sub.txt" });
+                    collection.Include(
+                        "parent_scene.txt",
+                        new TextImporter(),
+                        new SharedChildSceneProcessor { ChildRelativePath = "shared_sub.txt" });
+
+                    return collection;
+                });
+
+                var buildTask = Task.Run(() => workspace.RunBuilder(builder, maxDegreeOfParallelism: 4));
+                var completedInTime = buildTask.Wait(TimeSpan.FromSeconds(4));
+
+                Assert.IsTrue(completedInTime, "Shared child build across parents with same limited processor type deadlocked!");
+                Assert.IsTrue(buildTask.Result);
+                Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(SharedChildPrefabProcessor)));
+            }
+            finally
+            {
+                SharedChildPrefabProcessor.TopLevelEnteredSignal = null;
+                SharedChildPrefabProcessor.ProceedToBuildChildSignal = null;
+                SignalingTextImporter.ImportedSignal = null;
+            }
+        }
+
+        [Test]
+        public void ConcurrencyLimit_CrossTypeNesting_AtoB_BtoA_DoesNotHang()
+        {
+            ConcurrencyProbe.Reset();
+            using (var enteredA = new ManualResetEventSlim(false))
+            using (var enteredB = new ManualResetEventSlim(false))
+            {
+                CrossCycleProcessorA.EnteredASignal = enteredA;
+                CrossCycleProcessorA.EnteredBSignal = enteredB;
+
+                try
+                {
+                    using var convertWorkspace = new TempWorkspace();
+                    convertWorkspace.WriteSourceFile("conv_a.txt", "from-a");
+                    convertWorkspace.WriteSourceFile("conv_b.txt", "from-b");
+
+                    var convertBuilder = new TestContentBuilder(() =>
+                    {
+                        var collection = new ContentCollection();
+                        collection.Include(
+                            "conv_a.txt",
+                            new TextImporter(),
+                            new CrossCycleProcessorA { UseConvert = true });
+                        collection.Include(
+                            "conv_b.txt",
+                            new TextImporter(),
+                            new CrossCycleProcessorB { UseConvert = true });
+
+                        return collection;
+                    });
+
+                    var convertTask = Task.Run(() => convertWorkspace.RunBuilder(convertBuilder, maxDegreeOfParallelism: 4));
+                    Assert.IsTrue(convertTask.Wait(TimeSpan.FromSeconds(5)), "Cross-type Convert cycle deadlocked!");
+                    Assert.IsTrue(convertTask.Result);
+                    Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(CrossCycleProcessorA)));
+                    Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(CrossCycleProcessorB)));
+                }
+                finally
+                {
+                    CrossCycleProcessorA.EnteredASignal = null;
+                    CrossCycleProcessorA.EnteredBSignal = null;
+                }
+            }
+
+            ConcurrencyProbe.Reset();
+            using (var enteredA = new ManualResetEventSlim(false))
+            using (var enteredB = new ManualResetEventSlim(false))
+            {
+                CrossCycleProcessorA.EnteredASignal = enteredA;
+                CrossCycleProcessorA.EnteredBSignal = enteredB;
+
+                try
+                {
+                    using var assetWorkspace = new TempWorkspace();
+                    assetWorkspace.WriteSourceFile("top_a.txt", "root-a");
+                    assetWorkspace.WriteSourceFile("top_b.txt", "root-b");
+                    assetWorkspace.WriteSourceFile("leaf_a.txt", "leaf-a");
+                    assetWorkspace.WriteSourceFile("leaf_b.txt", "leaf-b");
+
+                    var assetBuilder = new TestContentBuilder(() =>
+                    {
+                        var collection = new ContentCollection();
+                        collection.Include(
+                            "top_a.txt",
+                            new TextImporter(),
+                            new CrossCycleProcessorA { ChildRelativePath = "leaf_b.txt" });
+                        collection.Include(
+                            "top_b.txt",
+                            new TextImporter(),
+                            new CrossCycleProcessorB { ChildRelativePath = "leaf_a.txt" });
+
+                        return collection;
+                    });
+
+                    var assetTask = Task.Run(() => assetWorkspace.RunBuilder(assetBuilder, maxDegreeOfParallelism: 4));
+                    Assert.IsTrue(assetTask.Wait(TimeSpan.FromSeconds(5)), "Cross-type BuildAsset cycle deadlocked!");
+                    Assert.IsTrue(assetTask.Result);
+                    Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(CrossCycleProcessorA)));
+                    Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(CrossCycleProcessorB)));
+                }
+                finally
+                {
+                    CrossCycleProcessorA.EnteredASignal = null;
+                    CrossCycleProcessorA.EnteredBSignal = null;
+                }
+            }
+        }
+
+        [Test]
+        public void ConcurrencyLimit_ThreeThreadCycle_AdmitsOnlyOneBorrower()
+        {
+            ConcurrencyProbe.Reset();
+            ThreeThreadPoolBProcessor.EnteredBCount = 0;
+            using var holdA = new ManualResetEventSlim(false);
+            using var bothEnteredB = new ManualResetEventSlim(false);
+            using var childBClaimed = new ManualResetEventSlim(false);
+            ThreeThreadPoolAProcessor.HoldASignal = holdA;
+            ThreeThreadPoolAProcessor.BothBWaitingOnASignal = childBClaimed;
+            ThreeThreadPoolBProcessor.BothEnteredBSignal = bothEnteredB;
+            SignalingTextImporter.ImportedSignal = childBClaimed;
+
+            try
+            {
+                using var workspace = new TempWorkspace();
+                workspace.WriteSourceFile("item_a.txt", "a");
+                workspace.WriteSourceFile("item_b1.txt", "b1");
+                workspace.WriteSourceFile("item_b2.txt", "b2");
+                workspace.WriteSourceFile("item_scene.txt", "scene");
+                workspace.WriteSourceFile("shared_b.txt", "shared-b");
+
+                var builder = new TestContentBuilder(() =>
+                {
+                    var collection = new ContentCollection();
+                    collection.Include(
+                        "item_a.txt",
+                        new TextImporter(),
+                        new ThreeThreadPoolAProcessor { ChildRelativePath = "shared_b.txt" });
+                    collection.Include(
+                        "item_b1.txt",
+                        new TextImporter(),
+                        new ThreeThreadPoolBProcessor { ConvertToA = true });
+                    collection.Include(
+                        "item_b2.txt",
+                        new TextImporter(),
+                        new ThreeThreadPoolBProcessor { ConvertToA = true });
+                    collection.Include(
+                        "item_scene.txt",
+                        new TextImporter(),
+                        new SharedChildSceneProcessorToPoolB { ChildRelativePath = "shared_b.txt" });
+
+                    return collection;
+                });
+
+                var buildTask = Task.Run(() => workspace.RunBuilder(builder, maxDegreeOfParallelism: 8));
+                Assert.IsTrue(buildTask.Wait(TimeSpan.FromSeconds(6)), "Three-thread cycle deadlocked!");
+                Assert.IsTrue(buildTask.Result);
+                Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(ThreeThreadPoolAProcessor)));
+                Assert.LessOrEqual(ConcurrencyProbe.GetPeak(typeof(ThreeThreadPoolBProcessor)), 2);
+            }
+            finally
+            {
+                ThreeThreadPoolAProcessor.HoldASignal = null;
+                ThreeThreadPoolAProcessor.BothBWaitingOnASignal = null;
+                ThreeThreadPoolBProcessor.BothEnteredBSignal = null;
+                SignalingTextImporter.ImportedSignal = null;
+            }
+        }
+
+        [Test]
+        public void ConcurrencyLimit_Default_SerializesCustomImporterAndProcessor()
+        {
+            ConcurrencyProbe.Reset();
+            using var workspace = new TempWorkspace();
+
+            for (var i = 0; i < 8; i++)
+            {
+                workspace.WriteSourceFile($"default_{i}.txt", $"payload-{i}");
+            }
+
+            var builder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include<WildcardRule>(
+                    "default_*.txt",
+                    () => new DefaultLimitedImporter(),
+                    () => new DefaultLimitedProcessor());
+
+                return collection;
+            });
+
+            var succeeded = workspace.RunBuilder(builder, maxDegreeOfParallelism: 8);
+
+            Assert.IsTrue(succeeded);
+            Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(DefaultLimitedImporter)));
+            Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(DefaultLimitedProcessor)));
+        }
+
+        [Test]
+        public void ConcurrencyLimit_InstanceOverride_CapsAtConfiguredValue()
+        {
+            ConcurrencyProbe.Reset();
+            using var workspace = new TempWorkspace();
+
+            for (var i = 0; i < 8; i++)
+            {
+                workspace.WriteSourceFile($"cap2_{i}.txt", $"payload-{i}");
+            }
+
+            var builder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include<WildcardRule>(
+                    "cap2_*.txt",
+                    () => new TextImporter(),
+                    () => new DefaultLimitedProcessor { ConcurrencyLimit = 2, SleepMs = 50 });
+
+                return collection;
+            });
+
+            var succeeded = workspace.RunBuilder(builder, maxDegreeOfParallelism: 8);
+
+            Assert.IsTrue(succeeded);
+            Assert.AreEqual(2, ConcurrencyProbe.GetPeak(typeof(DefaultLimitedProcessor)));
+        }
+
+        [Test]
+        public void ConcurrencyLimit_MixedInstanceLimits_ShareOneTypePool()
+        {
+            for (var order = 0; order < 2; order++)
+            {
+                ConcurrencyProbe.Reset();
+                using var workspace = new TempWorkspace();
+
+                for (var i = 0; i < 6; i++)
+                {
+                    workspace.WriteSourceFile($"group_a_{i}.txt", $"a-{i}");
+                    workspace.WriteSourceFile($"group_b_{i}.txt", $"b-{i}");
+                }
+
+                var limitOneFirst = order == 0;
+                var builder = new TestContentBuilder(() =>
+                {
+                    var collection = new ContentCollection();
+                    if (limitOneFirst)
+                    {
+                        collection.Include<WildcardRule>(
+                            "group_a_*.txt",
+                            () => new TextImporter(),
+                            () => new DefaultLimitedProcessor { ConcurrencyLimit = 1, SleepMs = 30 });
+                        collection.Include<WildcardRule>(
+                            "group_b_*.txt",
+                            () => new TextImporter(),
+                            () => new DefaultLimitedProcessor { ConcurrencyLimit = 3, SleepMs = 40 });
+                    }
+                    else
+                    {
+                        collection.Include<WildcardRule>(
+                            "group_a_*.txt",
+                            () => new TextImporter(),
+                            () => new DefaultLimitedProcessor { ConcurrencyLimit = 3, SleepMs = 40 });
+                        collection.Include<WildcardRule>(
+                            "group_b_*.txt",
+                            () => new TextImporter(),
+                            () => new DefaultLimitedProcessor { ConcurrencyLimit = 1, SleepMs = 30 });
+                    }
+
+                    return collection;
+                });
+
+                var succeeded = workspace.RunBuilder(builder, maxDegreeOfParallelism: 8);
+
+                Assert.IsTrue(succeeded);
+                Assert.LessOrEqual(ConcurrencyProbe.GetPeak(typeof(DefaultLimitedProcessor)), 3);
+                Assert.AreEqual(0, ConcurrencyProbe.GetOverlapWithLimitOneCount(typeof(DefaultLimitedProcessor)));
+            }
+        }
+
+        [Test]
+        public void ConcurrencyLimit_GetterOnlyOverride_IgnoresConsumerSetter()
+        {
+            ConcurrencyProbe.Reset();
+            using var workspace = new TempWorkspace();
+
+            for (var i = 0; i < 6; i++)
+            {
+                workspace.WriteSourceFile($"locked_{i}.txt", $"item-{i}");
+            }
+
+            var builder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include<WildcardRule>(
+                    "locked_*.txt",
+                    () => new TextImporter(),
+                    () => new GetterOnlyLockedProcessor { ConcurrencyLimit = 8 });
+
+                return collection;
+            });
+
+            var succeeded = workspace.RunBuilder(builder, maxDegreeOfParallelism: 8);
+
+            Assert.IsTrue(succeeded);
+            Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(GetterOnlyLockedProcessor)));
+        }
+
+        [Test]
+        public void ConcurrencyLimit_FanOutInsideLimitedProcessor_DoesNotHang()
+        {
+            ConcurrencyProbe.Reset();
+            using var parentExited = new ManualResetEventSlim(false);
+            using var siblingHolding = new ManualResetEventSlim(false);
+            FanOutLimitedProcessor.ParentExitedSignal = parentExited;
+            FanOutLimitedProcessor.SiblingHoldingSignal = siblingHolding;
+            FanOutLimitedProcessor.FireAndForgetTask = null;
+
+            try
+            {
+                using var workspace = new TempWorkspace();
+                workspace.WriteSourceFile("fanout.txt", "fan");
+                workspace.WriteSourceFile("fire_and_forget.txt", "faf");
+                workspace.WriteSourceFile("sibling_holder.txt", "sib");
+
+                var builder = new TestContentBuilder(() =>
+                {
+                    var collection = new ContentCollection();
+                    collection.Include(
+                        "fanout.txt",
+                        new TextImporter(),
+                        new FanOutLimitedProcessor { Mode = 1 });
+                    collection.Include(
+                        "fire_and_forget.txt",
+                        new TextImporter(),
+                        new FanOutLimitedProcessor { Mode = 2 });
+
+                    return collection;
+                });
+
+                var buildTask = Task.Run(() => workspace.RunBuilder(builder, maxDegreeOfParallelism: 4));
+                Assert.IsTrue(buildTask.Wait(TimeSpan.FromSeconds(5)), "Fan-out inside limited processor deadlocked!");
+                Assert.IsTrue(buildTask.Result);
+
+                ConcurrencyProbe.Reset();
+                var siblingTask = Task.Run(() => builder.BuildAndWriteContent(
+                    "sibling_holder.txt",
+                    new ContentInfo("Content", true, new TextImporter(), new FanOutLimitedProcessor { Mode = 3 })));
+                Assert.IsTrue(siblingHolding.Wait(TimeSpan.FromSeconds(3)), "Sibling FanOutLimitedProcessor did not acquire slot!");
+                parentExited.Set();
+                Assert.IsNotNull(FanOutLimitedProcessor.FireAndForgetTask);
+                Assert.IsTrue(FanOutLimitedProcessor.FireAndForgetTask.Wait(TimeSpan.FromSeconds(5)));
+                Assert.IsTrue(siblingTask.Wait(TimeSpan.FromSeconds(5)));
+                Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(FanOutLimitedProcessor)));
+            }
+            finally
+            {
+                FanOutLimitedProcessor.ParentExitedSignal = null;
+                FanOutLimitedProcessor.SiblingHoldingSignal = null;
+                FanOutLimitedProcessor.FireAndForgetTask = null;
+            }
+        }
+
+        [Test]
+        public void ConcurrencyLimit_IndependentJobs_NeverOverlap_WhileHolderIsNested()
+        {
+            ConcurrencyProbe.Reset();
+            UncontendedNestingPrefabProcessor.OverlapDetectedCount = 0;
+            using var workspace = new TempWorkspace();
+            workspace.WriteSourceFile("prefab_parent.txt", "p1");
+            workspace.WriteSourceFile("prefab_other_1.txt", "p2");
+            workspace.WriteSourceFile("prefab_other_2.txt", "p3");
+            workspace.WriteSourceFile("uncontended_child.txt", "child");
+
+            var builder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include(
+                    "prefab_parent.txt",
+                    new TextImporter(),
+                    new UncontendedNestingPrefabProcessor { ChildRelativePath = "uncontended_child.txt" });
+                collection.Include(
+                    "prefab_other_1.txt",
+                    new TextImporter(),
+                    new UncontendedNestingPrefabProcessor());
+                collection.Include(
+                    "prefab_other_2.txt",
+                    new TextImporter(),
+                    new UncontendedNestingPrefabProcessor());
+
+                return collection;
+            });
+
+            var succeeded = workspace.RunBuilder(builder, maxDegreeOfParallelism: 4);
+
+            Assert.IsTrue(succeeded);
+            Assert.AreEqual(0, UncontendedNestingPrefabProcessor.OverlapDetectedCount);
+        }
+
+        [Test]
+        public void ConcurrencyLimit_ChangingLimit_DoesNotInvalidateCacheOrHash()
+        {
+            var info1 = new ContentInfo(
+                "Content",
+                true,
+                new DefaultLimitedImporter { ConcurrencyLimit = 1 },
+                new DefaultLimitedProcessor { ConcurrencyLimit = 1 });
+            var info2 = new ContentInfo(
+                "Content",
+                true,
+                new DefaultLimitedImporter { ConcurrencyLimit = 8 },
+                new DefaultLimitedProcessor { ConcurrencyLimit = 8 });
+
+            Assert.AreEqual(info1.MakeBuildHash(), info2.MakeBuildHash());
+
+            var hash = new MonoGame.Framework.Utilities.Hash();
+            ContentBuilderHelper.HashTypeAndProperties(new TextProcessor { ConcurrencyLimit = 4 }, ref hash);
+            var hash2 = new MonoGame.Framework.Utilities.Hash();
+            ContentBuilderHelper.HashTypeAndProperties(new TextProcessor { ConcurrencyLimit = 0 }, ref hash2);
+
+            Assert.AreEqual(hash.Value, hash2.Value);
+
+            using var workspace = new TempWorkspace();
+            workspace.WriteSourceFile("cached_limit.txt", "cache-payload");
+
+            TextProcessor.Reset();
+            var firstBuilder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include(
+                    "cached_limit.txt",
+                    new TextImporter { ConcurrencyLimit = 1 },
+                    new TextProcessor { ConcurrencyLimit = 1 });
+
+                return collection;
+            });
+
+            Assert.IsTrue(workspace.RunBuilder(firstBuilder, maxDegreeOfParallelism: 2));
+            Assert.AreEqual(1, TextProcessor.ProcessCount);
+
+            var secondBuilder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include(
+                    "cached_limit.txt",
+                    new TextImporter { ConcurrencyLimit = 8 },
+                    new TextProcessor { ConcurrencyLimit = 8 });
+
+                return collection;
+            });
+
+            Assert.IsTrue(workspace.RunBuilder(secondBuilder, maxDegreeOfParallelism: 2));
+            Assert.AreEqual(1, TextProcessor.ProcessCount, "Changing ConcurrencyLimit should hit the cache without rebuilding.");
+        }
+
+        [Test]
+        public void ConcurrencyLimit_LimitTwoPool_OneHolderRunning_NoBorrow()
+        {
+            ConcurrencyProbe.Reset();
+            using var holder1BlockedOnPath = new ManualResetEventSlim(false);
+            SignalingTextImporter.ImportedSignal = holder1BlockedOnPath;
+
+            try
+            {
+                using var workspace = new TempWorkspace();
+                workspace.WriteSourceFile("limit2_parent.txt", "p1");
+                workspace.WriteSourceFile("limit2_running.txt", "p2");
+                workspace.WriteSourceFile("limit2_scene.txt", "scene");
+                workspace.WriteSourceFile("limit2_shared.txt", "shared");
+
+                var builder = new TestContentBuilder(() =>
+                {
+                    var collection = new ContentCollection();
+                    collection.Include(
+                        "limit2_parent.txt",
+                        new TextImporter(),
+                        new LimitTwoPoolProcessor { ChildRelativePath = "limit2_shared.txt" });
+                    collection.Include(
+                        "limit2_running.txt",
+                        new TextImporter(),
+                        new LimitTwoPoolProcessor { RunningSleepMs = 120 });
+                    collection.Include(
+                        "limit2_scene.txt",
+                        new TextImporter(),
+                        new LimitTwoSceneProcessor { ChildRelativePath = "limit2_shared.txt" });
+
+                    return collection;
+                });
+
+                var buildTask = Task.Run(() => workspace.RunBuilder(builder, maxDegreeOfParallelism: 4));
+
+                Assert.IsTrue(buildTask.Wait(TimeSpan.FromSeconds(5)), "Limit-2 pool with one running holder hung!");
+                Assert.IsTrue(buildTask.Result);
+                Assert.LessOrEqual(ConcurrencyProbe.GetPeak(typeof(LimitTwoPoolProcessor)), 2);
+                Assert.LessOrEqual(LimitTwoPoolProcessor.PeakAllocatedInstances, 2);
+            }
+            finally
+            {
+                SignalingTextImporter.ImportedSignal = null;
+            }
+        }
+
+        [Test]
+        public void ConcurrencyLimit_LimitTwoIntermediatePool_WithActiveLeaf_NeverViolatesLimitOne()
+        {
+            ConcurrencyProbe.Reset();
+            ScriptedImporter.OnImport.Clear();
+            ScriptedProcessor.Scripts.Clear();
+
+            using var slowLeafClaimed = new ManualResetEventSlim(false);
+            using var sharedXClaimed = new ManualResetEventSlim(false);
+            using var t3InB = new ManualResetEventSlim(false);
+            using var t4ApproachingLeaf = new ManualResetEventSlim(false);
+            using var t1ApproachingSharedX = new ManualResetEventSlim(false);
+            using var t3ApproachingPoolA = new ManualResetEventSlim(false);
+
+            try
+            {
+                ScriptedImporter.OnImport["leaf_imp"] = _ => slowLeafClaimed.Set();
+                ScriptedImporter.OnImport["shared_x_imp"] = _ => sharedXClaimed.Set();
+
+                ScriptedProcessor.Scripts["leaf_proc"] = (input, _) =>
+                {
+                    t3ApproachingPoolA.Wait(TimeSpan.FromSeconds(4));
+
+                    Thread.Sleep(35);
+
+                    return $"LEAF:{input.Text}";
+                };
+
+                ScriptedProcessor.Scripts["leaf_starter"] = (input, context) =>
+                {
+                    var fullLeafPath = Path.Combine(context.ProjectDirectory, "slow_leaf.txt");
+                    var extRef = new ExternalReference<TextContent>(fullLeafPath, input.ContentIdentity);
+                    var built = context.BuildAsset<TextContent, string>(
+                        extRef,
+                        new ScriptedImporter { Script = "leaf_imp" },
+                        new ScriptedProcessor { ConcurrencyLimit = 0, Script = "leaf_proc" },
+                        assetName: "slow_leaf_out");
+
+                    return $"STARTER:{built.Filename}";
+                };
+
+                ScriptedProcessor.Scripts["t4_b"] = (input, context) =>
+                    ConcurrencyProbe.Execute(typeof(ScriptedPoolBProcessor), () =>
+                    {
+                        slowLeafClaimed.Wait(TimeSpan.FromSeconds(4));
+
+                        t4ApproachingLeaf.Set();
+                        var fullLeafPath = Path.Combine(context.ProjectDirectory, "slow_leaf.txt");
+                        var extRef = new ExternalReference<TextContent>(fullLeafPath, input.ContentIdentity);
+                        var built = ConcurrencyProbe.PauseDuring(
+                            typeof(ScriptedPoolBProcessor),
+                            () => context.BuildAsset<TextContent, string>(
+                                extRef,
+                                new ScriptedImporter { Script = "leaf_imp" },
+                                new ScriptedProcessor { ConcurrencyLimit = 0, Script = "leaf_proc" },
+                                assetName: "slow_leaf_out"));
+
+                        return $"T4:{built.Filename}";
+                    });
+
+                ScriptedProcessor.Scripts["shared_x_b"] = (input, _) =>
+                    ConcurrencyProbe.Execute(typeof(ScriptedPoolBProcessor), () =>
+                    {
+                        Thread.Sleep(10);
+
+                        return $"SHARED_X:{input.Text}";
+                    });
+
+                ScriptedProcessor.Scripts["t2_scene"] = (input, context) =>
+                {
+                    t3InB.Wait(TimeSpan.FromSeconds(4));
+
+                    t4ApproachingLeaf.Wait(TimeSpan.FromSeconds(4));
+
+                    Thread.Sleep(15);
+
+                    var fullSharedPath = Path.Combine(context.ProjectDirectory, "shared_x.txt");
+                    var extRef = new ExternalReference<TextContent>(fullSharedPath, input.ContentIdentity);
+                    var built = context.BuildAsset<TextContent, string>(
+                        extRef,
+                        new ScriptedImporter { Script = "shared_x_imp" },
+                        new ScriptedPoolBProcessor { Script = "shared_x_b" },
+                        assetName: "shared_x_out");
+
+                    return $"T2:{built.Filename}";
+                };
+
+                ScriptedProcessor.Scripts["t1_a"] = (input, context) =>
+                    ConcurrencyProbe.Execute(typeof(ScriptedPoolAProcessor), () =>
+                    {
+                        sharedXClaimed.Wait(TimeSpan.FromSeconds(4));
+
+                        Thread.Sleep(15);
+
+                        t1ApproachingSharedX.Set();
+                        var fullSharedPath = Path.Combine(context.ProjectDirectory, "shared_x.txt");
+                        var extRef = new ExternalReference<TextContent>(fullSharedPath, input.ContentIdentity);
+                        var built = ConcurrencyProbe.PauseDuring(
+                            typeof(ScriptedPoolAProcessor),
+                            () => context.BuildAsset<TextContent, string>(
+                                extRef,
+                                new ScriptedImporter { Script = "shared_x_imp" },
+                                new ScriptedPoolBProcessor { Script = "shared_x_b" },
+                                assetName: "shared_x_out"));
+
+                        Thread.Sleep(60);
+
+                        return $"T1:{built.Filename}";
+                    });
+
+                ScriptedProcessor.Scripts["t3_a_inner"] = (input, _) =>
+                    ConcurrencyProbe.Execute(typeof(ScriptedPoolAProcessor), () =>
+                    {
+                        Thread.Sleep(140);
+
+                        return $"T3_A:{input.Text}";
+                    });
+
+                ScriptedProcessor.Scripts["t3_b"] = (input, context) =>
+                    ConcurrencyProbe.Execute(typeof(ScriptedPoolBProcessor), () =>
+                    {
+                        t3InB.Set();
+
+                        t1ApproachingSharedX.Wait(TimeSpan.FromSeconds(4));
+
+                        Thread.Sleep(20);
+
+                        t3ApproachingPoolA.Set();
+                        var converted = ConcurrencyProbe.PauseDuring(
+                            typeof(ScriptedPoolBProcessor),
+                            () => context.Convert<TextContent, string>(
+                                input,
+                                new ScriptedPoolAProcessor { Script = "t3_a_inner" }));
+
+                        return $"T3:{converted}";
+                    });
+
+                using var workspace = new TempWorkspace();
+                workspace.WriteSourceFile("leaf_starter.txt", "starter");
+                workspace.WriteSourceFile("b_holder_1.txt", "b1");
+                workspace.WriteSourceFile("b_holder_2.txt", "b2");
+                workspace.WriteSourceFile("scene_x.txt", "scene");
+                workspace.WriteSourceFile("a_holder.txt", "a1");
+                workspace.WriteSourceFile("slow_leaf.txt", "leaf");
+                workspace.WriteSourceFile("shared_x.txt", "shared");
+
+                var builder = new TestContentBuilder(() =>
+                {
+                    var collection = new ContentCollection();
+                    collection.Include(
+                        "leaf_starter.txt",
+                        new TextImporter(),
+                        new ScriptedProcessor { ConcurrencyLimit = 0, Script = "leaf_starter" });
+                    collection.Include(
+                        "b_holder_1.txt",
+                        new TextImporter(),
+                        new ScriptedPoolBProcessor { Script = "t3_b" });
+                    collection.Include(
+                        "b_holder_2.txt",
+                        new TextImporter(),
+                        new ScriptedPoolBProcessor { Script = "t4_b" });
+                    collection.Include(
+                        "scene_x.txt",
+                        new TextImporter(),
+                        new ScriptedProcessor { ConcurrencyLimit = 0, Script = "t2_scene" });
+                    collection.Include(
+                        "a_holder.txt",
+                        new TextImporter(),
+                        new ScriptedPoolAProcessor { Script = "t1_a" });
+
+                    return collection;
+                });
+
+                var buildTask = Task.Run(() => workspace.RunBuilder(builder, maxDegreeOfParallelism: 8));
+
+                Assert.IsTrue(buildTask.Wait(TimeSpan.FromSeconds(6)), "Multi-slot intermediate pool with active leaf hung!");
+                Assert.IsTrue(buildTask.Result);
+                Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(ScriptedPoolAProcessor)));
+            }
+            finally
+            {
+                ScriptedImporter.OnImport.Clear();
+                ScriptedProcessor.Scripts.Clear();
+            }
+        }
+
+        [Test]
+        public void ConcurrencyLimit_UnlimitedParentFanOut_IntoLimitedChild_DoesNotHang()
+        {
+            ConcurrencyProbe.Reset();
+            ScriptedImporter.OnImport.Clear();
+            ScriptedProcessor.Scripts.Clear();
+
+            using var holderEnteredPoolA = new ManualResetEventSlim(false);
+            using var levelClaimedByT2 = new ManualResetEventSlim(false);
+            using var workerStarted = new ManualResetEventSlim(false);
+
+            try
+            {
+                ScriptedImporter.OnImport["level_imp"] = _ => levelClaimedByT2.Set();
+
+                ScriptedProcessor.Scripts["a_leaf"] = (input, _) =>
+                    ConcurrencyProbe.Execute(typeof(ScriptedPoolAProcessor), () =>
+                    {
+                        Thread.Sleep(25);
+
+                        return $"A_LEAF:{input.Text}";
+                    });
+
+                ScriptedProcessor.Scripts["level_fanout"] = (input, context) =>
+                {
+                    var worker = Task.Run(() =>
+                    {
+                        workerStarted.Set();
+                        return context.Convert<TextContent, string>(
+                            input,
+                            new ScriptedPoolAProcessor { Script = "a_leaf" });
+                    });
+
+                    workerStarted.Wait(TimeSpan.FromSeconds(4));
+
+                    return worker.GetAwaiter().GetResult();
+                };
+
+                ScriptedProcessor.Scripts["holder_a"] = (input, context) =>
+                    ConcurrencyProbe.Execute(typeof(ScriptedPoolAProcessor), () =>
+                    {
+                        holderEnteredPoolA.Set();
+
+                        levelClaimedByT2.Wait(TimeSpan.FromSeconds(4));
+
+                        var fullLevelPath = Path.Combine(context.ProjectDirectory, "level.txt");
+                        var extRef = new ExternalReference<TextContent>(fullLevelPath, input.ContentIdentity);
+                        var built = ConcurrencyProbe.PauseDuring(
+                            typeof(ScriptedPoolAProcessor),
+                            () => context.BuildAsset<TextContent, string>(
+                                extRef,
+                                new ScriptedImporter { Script = "level_imp" },
+                                new ScriptedProcessor { ConcurrencyLimit = 0, Script = "level_fanout" },
+                                assetName: "shared_level_out"));
+
+                        Thread.Sleep(20);
+
+                        return $"HOLDER:{built.Filename}";
+                    });
+
+                ScriptedProcessor.Scripts["scene_caller"] = (input, context) =>
+                {
+                    holderEnteredPoolA.Wait(TimeSpan.FromSeconds(4));
+                    var fullLevelPath = Path.Combine(context.ProjectDirectory, "level.txt");
+                    var extRef = new ExternalReference<TextContent>(fullLevelPath, input.ContentIdentity);
+                    var built = context.BuildAsset<TextContent, string>(
+                        extRef,
+                        new ScriptedImporter { Script = "level_imp" },
+                        new ScriptedProcessor { ConcurrencyLimit = 0, Script = "level_fanout" },
+                        assetName: "shared_level_out");
+                    return $"SCENE:{built.Filename}";
+                };
+
+                using var workspace = new TempWorkspace();
+                workspace.WriteSourceFile("mesh_holder.txt", "mesh");
+                workspace.WriteSourceFile("scene_caller.txt", "scene");
+                workspace.WriteSourceFile("level.txt", "level-data");
+
+                var builder = new TestContentBuilder(() =>
+                {
+                    var collection = new ContentCollection();
+                    collection.Include(
+                        "mesh_holder.txt",
+                        new TextImporter(),
+                        new ScriptedPoolAProcessor { Script = "holder_a" });
+                    collection.Include(
+                        "scene_caller.txt",
+                        new TextImporter(),
+                        new ScriptedProcessor { ConcurrencyLimit = 0, Script = "scene_caller" });
+
+                    return collection;
+                });
+
+                var buildTask = Task.Run(() => workspace.RunBuilder(builder, maxDegreeOfParallelism: 4));
+
+                Assert.IsTrue(buildTask.Wait(TimeSpan.FromSeconds(5)), "Unlimited parent fan-out into limited child deadlocked!");
+                Assert.IsTrue(buildTask.Result);
+                Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(ScriptedPoolAProcessor)));
+            }
+            finally
+            {
+                ScriptedImporter.OnImport.Clear();
+                ScriptedProcessor.Scripts.Clear();
+            }
         }
 
         [Test]

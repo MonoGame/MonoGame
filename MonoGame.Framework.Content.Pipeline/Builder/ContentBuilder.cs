@@ -3,8 +3,6 @@
 // file 'LICENSE.txt', which is part of this source code package.
 
 using System.Collections;
-using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Xna.Framework.Content.Pipeline;
 using Microsoft.Xna.Framework.Content.Pipeline.Serialization.Compiler;
@@ -31,29 +29,10 @@ public abstract class ContentBuilder
 
     private class SkipLogException() : Exception;
 
-    private sealed class InFlightBuild
-    {
-        public required int OwnerThreadId { get; init; }
-
-        public TaskCompletionSource<BuildResult> Completion { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
-
-    private readonly record struct BuildResult(
-        string RelativeSourcePath,
-        int BuildHash,
-        IContentFileCache? FileCache,
-        bool Failed);
-
     internal static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
             ? StringComparer.OrdinalIgnoreCase
             : StringComparer.Ordinal;
-
-    private static readonly ImmutableHashSet<string> EmptyBuildStack =
-        ImmutableHashSet<string>
-            .Empty
-            .WithComparer(PathComparer);
 
     private readonly Queue<ContentRequest> _contentRequestQueue = [];
     private readonly object _contentRequestLock = new();
@@ -64,30 +43,7 @@ public abstract class ContentBuilder
     /// </summary>
     private readonly Dictionary<string, string> _outputContent = new(PathComparer);
 
-    private readonly object _coordinatorLock = new();
-
-    /// <summary>
-    /// Resource to build mapping.
-    /// </summary>
-    private readonly Dictionary<string, InFlightBuild> _inFlightByPath = new(PathComparer);
-
-    /// <summary>
-    /// Build to resource mapping.
-    /// </summary>
-    private readonly Dictionary<int, string> _threadWaitingOnPath = [];
-
-    /// <summary>
-    /// Resource stack for the current build.
-    /// </summary>
-    private readonly AsyncLocal<ImmutableHashSet<string>> _activeBuildStack = new();
-
-    /// <summary>
-    /// Contains the build results in the current batch.
-    /// </summary>
-    /// <remarks>
-    /// It should remain <see langword="null"/> in server mode.
-    /// </remarks>
-    private Dictionary<string, BuildResult>? _batchResultsInCurrentRun;
+    internal ContentBuildCoordinator Coordinator { get; } = new(PathComparer);
 
     private readonly Lazy<ContentCompiler> _compiler = new(static () => new ContentCompiler());
 
@@ -276,27 +232,24 @@ public abstract class ContentBuilder
         // Return the caller the final completed content path.
         relativeDstPath = relativeDestPath;
 
-        var previousBuildStack = _activeBuildStack.Value ?? EmptyBuildStack;
-        var buildStackKey = writeToDisk ? relativeDestPath : $"{relativeSrcPath}#{buildHash:x}";
-        if (previousBuildStack.Contains(relativeDestPath) || previousBuildStack.Contains(buildStackKey))
-        {
-            throw new PipelineException($"Circular content dependency detected while building '{relativeDestPath}'.");
-        }
-
         if (!writeToDisk)
         {
-            _activeBuildStack.Value = previousBuildStack.Add(buildStackKey);
-            try
-            {
-                return ExecuteBuild(relativeSrcPath, contentInfo, writeToDisk: false, relativeDestPath, parentContext, out _);
-            }
-            finally
-            {
-                _activeBuildStack.Value = previousBuildStack;
-            }
+            return Coordinator.RunInMemoryBuild(
+                relativeDestPath,
+                $"{relativeSrcPath}#{buildHash:x}",
+                () => ExecuteBuild(relativeSrcPath, contentInfo, writeToDisk: false, relativeDestPath, parentContext, out _));
         }
 
-        RunSingleFlight(relativeSrcPath, contentInfo, relativeDestPath, buildHash, previousBuildStack, parentContext);
+        Coordinator.RunSingleFlight(
+            relativeSrcPath,
+            relativeDestPath,
+            buildHash,
+            () =>
+            {
+                ExecuteBuild(relativeSrcPath, contentInfo, writeToDisk: true, relativeDestPath, parentContext, out var producedFileCache);
+                return producedFileCache;
+            },
+            sharedResult => HandleSharedBuildResult(sharedResult, relativeSrcPath, relativeDestPath, buildHash, parentContext));
 
         return null;
     }
@@ -364,11 +317,11 @@ public abstract class ContentBuilder
         contentFileCache.AddDependency(this, relativeSrcPath);
 
         var importContext = new ContentBuilderImporterContext(this, contentFileCache);
-        var importedObject = contentInfo.Importer!.Import(filePath, importContext);
+        var importedObject = Coordinator.RunConcurrentJob(contentInfo.Importer!, () => contentInfo.Importer!.Import(filePath, importContext));
 
         var processorContext = new ContentBuilderProcessorContext(this, relativeSrcPath, contentInfo, contentFileCache, outputPath);
         using var _ = ContextScopeFactory.BeginContext(processorContext);
-        var processedObject = contentInfo.Processor!.Process(importedObject, processorContext);
+        var processedObject = Coordinator.RunConcurrentJob(contentInfo.Processor!, () => contentInfo.Processor!.Process(importedObject, processorContext));
 
         if (writeToDisk)
         {
@@ -385,107 +338,8 @@ public abstract class ContentBuilder
         return processedObject;
     }
 
-    private void RunSingleFlight(
-        string relativeSrcPath,
-        ContentInfo contentInfo,
-        string relativeDstPath,
-        int buildHash,
-        ImmutableHashSet<string> previousBuildStack,
-        ContentProcessorContext? parentContext)
-    {
-        var currentThreadId = Environment.CurrentManagedThreadId;
-        InFlightBuild? ownedBuild = null;
-        InFlightBuild? existingEntry = null;
-        BuildResult? cachedBatchResult = null;
-
-        lock (_coordinatorLock)
-        {
-            if (_batchResultsInCurrentRun != null
-                && _batchResultsInCurrentRun.TryGetValue(relativeDstPath, out var completedBatchResult))
-            {
-                cachedBatchResult = completedBatchResult;
-            }
-            else if (_inFlightByPath.TryGetValue(relativeDstPath, out existingEntry))
-            {
-                if (IsCircularWait(currentThreadId, existingEntry.OwnerThreadId, previousBuildStack))
-                {
-                    throw new PipelineException($"Circular content dependency detected while building '{relativeDstPath}'!");
-                }
-
-                _threadWaitingOnPath[currentThreadId] = relativeDstPath;
-            }
-            else
-            {
-                ownedBuild = new InFlightBuild
-                {
-                    OwnerThreadId = currentThreadId,
-                };
-
-                _inFlightByPath[relativeDstPath] = ownedBuild;
-            }
-        }
-
-        if (cachedBatchResult is { } batchResult)
-        {
-            HandleSharedBuildResult(batchResult, relativeSrcPath, relativeDstPath, buildHash, parentContext);
-
-            return;
-        }
-
-        if (existingEntry != null)
-        {
-            BuildResult sharedResult;
-            try
-            {
-                sharedResult = existingEntry
-                    .Completion
-                    .Task
-                    .GetAwaiter()
-                    .GetResult();
-            }
-            finally
-            {
-                lock (_coordinatorLock)
-                {
-                    _threadWaitingOnPath.Remove(currentThreadId);
-                }
-            }
-
-            HandleSharedBuildResult(sharedResult, relativeSrcPath, relativeDstPath, buildHash, parentContext);
-
-            return;
-        }
-
-        Debug.Assert(ownedBuild != null);
-
-        IContentFileCache? producedFileCache = null;
-        var failed = true;
-        _activeBuildStack.Value = previousBuildStack.Add(relativeDstPath);
-        try
-        {
-            ExecuteBuild(relativeSrcPath, contentInfo, writeToDisk: true, relativeDstPath, parentContext, out producedFileCache);
-            failed = false;
-        }
-        finally
-        {
-            _activeBuildStack.Value = previousBuildStack;
-            var finalResult = new BuildResult(relativeSrcPath, buildHash, producedFileCache, failed);
-            lock (_coordinatorLock)
-            {
-                if (_batchResultsInCurrentRun != null)
-                {
-                    _batchResultsInCurrentRun[relativeDstPath] = finalResult;
-                }
-
-                _inFlightByPath.Remove(relativeDstPath);
-            }
-
-            ownedBuild.Completion.SetResult(finalResult);
-        }
-    }
-
     private void HandleSharedBuildResult(
-        BuildResult sharedResult,
+        ContentBuildCoordinator.BuildResult sharedResult,
         string relativeSrcPath,
         string relativeDstPath,
         int buildHash,
@@ -509,37 +363,6 @@ public abstract class ContentBuilder
             ContentCache.MarkUsed(sharedResult.FileCache);
             (parentContext as ContentBuilderProcessorContext)?.ContentFileCache.AddDependency(this, sharedResult.FileCache);
         }
-    }
-
-    private bool IsCircularWait(int currentThreadId, int existingOwnerThreadId, ImmutableHashSet<string> activeBuildStack)
-    {
-        if (currentThreadId == existingOwnerThreadId)
-        {
-            return true;
-        }
-
-        // Follow the chain of waiting threads:
-        // Owner thread -> waited path -> in-flight thread -> waited path -> ...
-        var inFlightThreadId = existingOwnerThreadId;
-        while (_threadWaitingOnPath.TryGetValue(inFlightThreadId, out var waitedPath)
-            && _inFlightByPath.TryGetValue(waitedPath, out var inFlightEntry))
-        {
-            // Check if the thread we want to wait on is waiting on us in return.
-            // Cycle found if the chain leads back to currentThreadId
-            if (currentThreadId == inFlightEntry.OwnerThreadId
-                // Or to a dependency on current active build stack.
-                // This is to prevent missing dependencies created by using something like Task.Run(), etc.
-                || activeBuildStack.Contains(waitedPath))
-            {
-                Debug.WriteLine($"Circular dependency detected! Current Thread: {currentThreadId}, In-flight Thread: {inFlightEntry.OwnerThreadId}, Waited Path: {waitedPath}");
-
-                return true;
-            }
-
-            inFlightThreadId = inFlightEntry.OwnerThreadId;
-        }
-
-        return false;
     }
 
     /// <summary>
@@ -664,8 +487,6 @@ public abstract class ContentBuilder
 
     private bool RunBuild()
     {
-        _batchResultsInCurrentRun = new Dictionary<string, BuildResult>(PathComparer);
-
         var contentToBuild = new List<(string RelativeSrcPath, ContentInfo ContentInfo)>();
         foreach (var pair in _content)
         {
@@ -675,21 +496,10 @@ public abstract class ContentBuilder
             }
         }
 
-        var parallelOptions = new ParallelOptions
+        Coordinator.RunBatch(contentToBuild, Parameters.MaxDegreeOfParallelism, item =>
         {
-            MaxDegreeOfParallelism = Parameters.MaxDegreeOfParallelism,
-        };
-        try
-        {
-            Parallel.ForEach(contentToBuild, parallelOptions, item =>
-            {
-                BuildAndWriteContent(item.RelativeSrcPath, item.ContentInfo);
-            });
-        }
-        finally
-        {
-            _batchResultsInCurrentRun = null;
-        }
+            BuildAndWriteContent(item.RelativeSrcPath, item.ContentInfo);
+        });
 
         if (!Parameters.SkipClean && FailedToBuild == 0)
         {

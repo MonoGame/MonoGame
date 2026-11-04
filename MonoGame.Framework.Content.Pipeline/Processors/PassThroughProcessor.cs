@@ -10,6 +10,8 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors;
 [ContentProcessor(DisplayName = "No Processing Required")]
 public class PassThroughProcessor : ContentProcessor<object, object>
 {
+    public override ushort ConcurrencyLimit { get; set; } = 0;
+
     /// <inheritdoc/>
     public override object Process(object input, ContentProcessorContext context) => input;
 }

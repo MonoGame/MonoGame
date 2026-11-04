@@ -72,7 +72,7 @@ public class ContentCollection : IContentCollection
     /// the system will use reflection to try to figure out an apropriate processor.
     /// </param>
     /// <remarks>
-    /// Do not use the same <see cref="IContentProcessor"/> or <see cref="IContentProcessor"/> instance if it's stateful and <see cref="ContentBuilderParams.MaxDegreeOfParallelism"/> is greater than 1.
+    /// Do not use the same <see cref="IContentImporter"/> or <see cref="IContentProcessor"/> instance if it's stateful and <see cref="ContentBuilderParams.MaxDegreeOfParallelism"/> is greater than 1.
     /// Assets being built concurrently using the same instance may cause issues.
     /// In that case, use transient instances for each.
     /// </remarks>
@@ -96,7 +96,7 @@ public class ContentCollection : IContentCollection
     /// the system will use reflection to try to figure out an apropriate processor.
     /// </param>
     /// <remarks>
-    /// Do not use the same <see cref="IContentProcessor"/> or <see cref="IContentProcessor"/> instance if it's stateful and <see cref="ContentBuilderParams.MaxDegreeOfParallelism"/> is greater than 1.
+    /// Do not use the same <see cref="IContentImporter"/> or <see cref="IContentProcessor"/> instance if it's stateful and <see cref="ContentBuilderParams.MaxDegreeOfParallelism"/> is greater than 1.
     /// Assets being built concurrently using the same instance may cause issues.
     /// In that case, use transient instances for each.
     /// </remarks>

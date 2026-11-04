@@ -7,7 +7,7 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     /// <summary>
     /// Provides methods and properties for accessing a statically typed ContentProcessor subclass, using dynamically typed object data.
     /// </summary>
-    public interface IContentProcessor
+    public interface IContentProcessor : IConcurrentJob
     {
         /// <summary>
         /// Gets the expected object type of the input parameter to IContentProcessor.Process.

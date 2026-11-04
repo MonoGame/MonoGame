@@ -12,6 +12,8 @@ namespace Microsoft.Xna.Framework.Content.Pipeline;
 [ContentImporter(".wav", DisplayName = "Wav Importer - MonoGame", DefaultProcessor = "SoundEffectProcessor")]
 public class WavImporter : ContentImporter<AudioContent>
 {
+    public override ushort ConcurrencyLimit { get; set; } = 0;
+
     /// <summary>
     /// Called by the XNA Framework when importing a .wav audio file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.
     /// </summary>

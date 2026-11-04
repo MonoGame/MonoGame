@@ -12,6 +12,8 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     [ContentImporter(".ogg", DisplayName = "Ogg Importer - MonoGame", DefaultProcessor = "SongProcessor")]
     public class OggImporter : ContentImporter<AudioContent>
     {
+        public override ushort ConcurrencyLimit { get; set; } = 0;
+
         /// <summary>
         /// Called by the XNA Framework when importing an ogg audio file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.
         /// </summary>

@@ -2,6 +2,8 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
+using YamlDotNet.Serialization;
+
 namespace Microsoft.Xna.Framework.Content.Pipeline
 {
     /// <summary>
@@ -12,6 +14,10 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     /// </summary>
     public abstract class ContentImporter<T> : IContentImporter where T : notnull
     {
+        /// <inheritdoc/>
+        [YamlIgnore]
+        public virtual ushort ConcurrencyLimit { get; set; } = 1;
+
         /// <summary>
         /// Initializes a new instance of ContentImporter.
         /// </summary>
@@ -21,7 +27,7 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
         }
 
         /// <summary>
-        /// Gets or sets the version of the current content importer that will be used to determien if the content needs to be rebuilt.
+        /// Gets or sets the version of the current content importer that will be used to determine if the content needs to be rebuilt.
         /// </summary>
         public virtual string Version { get; set; }
 

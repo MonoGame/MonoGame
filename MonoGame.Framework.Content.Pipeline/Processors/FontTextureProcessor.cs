@@ -14,6 +14,8 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor(DisplayName = "Font Texture - MonoGame")]
     public class FontTextureProcessor : ContentProcessor<Texture2DContent, SpriteFontContent>
     {
+        public override ushort ConcurrencyLimit { get; set; } = 0;
+
         private readonly Color _transparentPixel = Color.Magenta;
 
         /// <summary>

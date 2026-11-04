@@ -13,6 +13,8 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor(DisplayName = "Song - MonoGame")]
     public class SongProcessor : ContentProcessor<AudioContent, SongContent>
     {
+        public override ushort ConcurrencyLimit { get; set; } = 0;
+
         /// <summary>
         /// Gets or sets the target format quality of the audio content.
         /// </summary>

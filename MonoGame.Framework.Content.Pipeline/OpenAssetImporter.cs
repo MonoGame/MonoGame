@@ -201,6 +201,7 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
             }
         }
 
+        public override ushort ConcurrencyLimit { get; set; } = 0;
         private static readonly object _assimpInitLock = new();
         private static readonly List<VectorKey> EmptyVectorKeys = [];
         private static readonly List<QuaternionKey> EmptyQuaternionKeys = [];
