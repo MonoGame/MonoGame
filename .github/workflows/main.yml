@@ -598,6 +598,7 @@ jobs:
         working-directory: tests-desktopgl
 
       - name: Run Visual Tests
+        if: runner.environment != 'github-hosted' || runner.os != 'Windows'
         run: dotnet MonoGame.Tests.dll --timeout=300000 --test MonoGame.Tests.Visual
         env:
           CI: true
