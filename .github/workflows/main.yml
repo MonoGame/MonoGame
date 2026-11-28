@@ -458,7 +458,7 @@ jobs:
           path: tests-windowsdx
           
       - name: Download tests-windowsdx12-${{ matrix.platform }}
-        if: runner.os == 'Windows' && runner.environment != 'github-hosted'
+        if: runner.os == 'Windows'
         uses: actions/download-artifact@v8
         with:
           name: tests-windowsdx12-${{ matrix.platform }}
@@ -598,6 +598,7 @@ jobs:
         working-directory: tests-desktopgl
 
       - name: Run Visual Tests
+        if: runner.environment != 'github-hosted' || runner.os != 'Windows'
         run: dotnet MonoGame.Tests.dll --timeout=300000 --test MonoGame.Tests.Visual
         env:
           CI: true
