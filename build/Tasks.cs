@@ -64,6 +64,7 @@ public sealed class TestTask : FrostingTask<BuildContext> { }
 [TaskName("TestNuGet")]
 [IsDependentOn(typeof(TestNuGetSetupTask))]
 [IsDependentOn(typeof(TestDesktopGLTask))]
+[IsDependentOn(typeof(TestDesktopGL4Task))]
 [IsDependentOn(typeof(TestWindowsDXTask))]
 [IsDependentOn(typeof(TestWebTask))]
 [IsDependentOn(typeof(TestAndroidTask))]
