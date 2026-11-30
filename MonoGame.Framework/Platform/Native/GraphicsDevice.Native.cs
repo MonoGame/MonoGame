@@ -1,11 +1,12 @@
-// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) MonoGame Foundation, Inc
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
+using MonoGame.Framework.Utilities;
+using MonoGame.Interop;
 using System;
 using System.Collections.Generic;
-using MonoGame.Interop;
-using MonoGame.Framework.Utilities;
+using System.Runtime.InteropServices;
 
 
 namespace Microsoft.Xna.Framework.Graphics;
@@ -24,18 +25,36 @@ public partial class GraphicsDevice
     private DynamicIndexBuffer _userIndexBuffer32;
 
     private unsafe readonly MGG_Texture*[] _curRenderTargets = new MGG_Texture*[4];
+    private readonly int[] _currentRenderTargetArraySlices = new int[4];
 
     internal static int ShaderProfile
     {
         get; private set;
     }
 
-    private unsafe void PlatformSetup()
-    {
-        // Creates the device, but no swap chain yet.
-        Handle = MGG.GraphicsDevice_Create(NativeGamePlatform.GraphicsSystem, Adapter.Handle);
+    internal int MaxTextureAnisotropy { get; private set; }
+    internal int MaxMultiSampleCount { get; private set; }
+    internal bool SupportsNonPowerOfTwo { get; private set; }
+    internal bool SupportsTextureFilterAnisotropic { get; private set; }
+    internal bool SupportsDepth24 { get; private set; }
+    internal bool SupportsPackedDepthStencil { get; private set; }
+    internal bool SupportsDepthNonLinear { get; private set; }
+    internal bool SupportsTextureMaxLevel { get; private set; }
+    internal bool SupportsDxt1 { get; private set; }
+    internal bool SupportsS3tc { get; private set; }
+    internal bool SupportsSRgb { get; private set; }
+    internal bool SupportsDepthClamp { get; private set; }
+    internal bool SupportsTextureArrays { get; private set; }
+    internal bool SupportsVertexTextures { get; private set; }
+    internal bool SupportsFloatTextures { get; private set; }
+    internal bool SupportsHalfFloatTextures { get; private set; }
+    internal bool SupportsNormalized { get; private set; }
+    internal bool SupportsInstancing { get; private set; }
+    internal bool SupportsBaseIndexInstancing { get; private set; }
+    internal bool SupportsSeparateBlendStates { get; private set; }
 
-        // Get the device caps.
+    private unsafe void RefreshCapabilities()
+    {
         MGG_GraphicsDevice_Caps caps;
         MGG.GraphicsDevice_GetCaps(Handle, out caps);
 
@@ -43,31 +62,87 @@ public partial class GraphicsDevice
         MaxVertexTextureSlots = caps.MaxVertexTextureSlots;
         _maxVertexBufferSlots = caps.MaxVertexBufferSlots;
         ShaderProfile = caps.ShaderProfile;
+        MaxTextureAnisotropy = caps.MaxTextureAnisotropy;
+        MaxMultiSampleCount = caps.MaxMultiSampleCount;
+        SupportsNonPowerOfTwo = caps.SupportsNonPowerOfTwo;
+        SupportsTextureFilterAnisotropic = caps.SupportsTextureFilterAnisotropic;
+        SupportsDepth24 = caps.SupportsDepth24;
+        SupportsPackedDepthStencil = caps.SupportsPackedDepthStencil;
+        SupportsDepthNonLinear = caps.SupportsDepthNonLinear;
+        SupportsTextureMaxLevel = caps.SupportsTextureMaxLevel;
+        SupportsDxt1 = caps.SupportsDxt1;
+        SupportsS3tc = caps.SupportsS3tc;
+        SupportsSRgb = caps.SupportsSRgb;
+        SupportsDepthClamp = caps.SupportsDepthClamp;
+        SupportsTextureArrays = caps.SupportsTextureArrays;
+        SupportsVertexTextures = caps.SupportsVertexTextures;
+        SupportsFloatTextures = caps.SupportsFloatTextures;
+        SupportsHalfFloatTextures = caps.SupportsHalfFloatTextures;
+        SupportsNormalized = caps.SupportsNormalized;
+        SupportsInstancing = caps.SupportsInstancing;
+        SupportsBaseIndexInstancing = caps.SupportsBaseIndexInstancing;
+        SupportsSeparateBlendStates = caps.SupportsSeparateBlendStates;
+    }
+
+    private unsafe void PlatformSetup()
+    {
+        // Creates the device, but no swap chain yet.
+        Handle = MGG.GraphicsDevice_Create(NativeGamePlatform.GraphicsSystem, Adapter.Handle);
+
+        RefreshCapabilities();
         UseHalfPixelOffset = false;
     }
 
     private unsafe void PlatformInitialize()
     {
+        // Swapchain creation needs a sample count up front, so normalize the
+        // requested MSAA value now and reconcile it with the actual backbuffer
+        // sample count after caps are updated.
+        int requestedMultiSampleCount = NormalizeMultiSampleCount(PresentationParameters.MultiSampleCount, MaxMultiSampleCount);
+
         MGG.GraphicsDevice_ResizeSwapchain(
                 Handle,
                 PresentationParameters.DeviceWindowHandle,
                 PresentationParameters.BackBufferWidth,
                 PresentationParameters.BackBufferHeight,
                 PresentationParameters.BackBufferFormat,
-                PresentationParameters.DepthStencilFormat);
+                PresentationParameters.DepthStencilFormat,
+                requestedMultiSampleCount,
+                PresentationParameters.PresentationInterval.GetSyncInterval());
+
+        RefreshCapabilities();
+        UpdateBackBufferMultiSampleCount(requestedMultiSampleCount);
+        GraphicsCapabilities.Initialize(this);
 
         // Setup the default texture.
         DefaultTexture = new Texture2D(this, 2, 2);
         DefaultTexture.SetData(new[] { Color.Black, Color.Black, Color.Black, Color.Black });
     }
 
+    internal int PlatformGetMaxMultiSampleCount(SurfaceFormat format)
+    {
+        return MaxMultiSampleCount;
+    }
+
     private unsafe void OnPresentationChanged()
     {
+        // Swapchain creation needs a sample count up front, so normalize the
+        // requested MSAA value now and reconcile it with the actual backbuffer
+        // sample count after caps are updated.
+        int requestedMultiSampleCount = NormalizeMultiSampleCount(PresentationParameters.MultiSampleCount, MaxMultiSampleCount);
+
         // Finish any frame that is currently rendering.
         if (_currentFrame > -1)
         {
             var syncInterval = PresentationParameters.PresentationInterval.GetSyncInterval();
             MGG.GraphicsDevice_Present(Handle, _currentFrame, syncInterval);
+        }
+
+        if (PlatformInfo.GraphicsBackend == GraphicsBackend.OpenGL)
+        {
+            NativeGameWindow window = NativeGameWindow.Instance;
+            if (window != null)
+                window.ApplyPendingNativeWindowChanges(PresentationParameters);
         }
 
         // Now resize the back buffer.
@@ -77,7 +152,22 @@ public partial class GraphicsDevice
             PresentationParameters.BackBufferWidth,
             PresentationParameters.BackBufferHeight,
             PresentationParameters.BackBufferFormat,
-            PresentationParameters.DepthStencilFormat);
+            PresentationParameters.DepthStencilFormat,
+            requestedMultiSampleCount,
+            PresentationParameters.PresentationInterval.GetSyncInterval());
+
+        if (PlatformInfo.GraphicsBackend == GraphicsBackend.OpenGL)
+        {
+            NativeGameWindow window = NativeGameWindow.Instance;
+            if (window != null)
+                // OpenGL may keep the old SDl window around until the new
+                // GL context has been successfully created and made current.
+                window.FinalizePendingNativeWindowChanges();
+        }
+
+        RefreshCapabilities();
+        UpdateBackBufferMultiSampleCount(requestedMultiSampleCount);
+        GraphicsCapabilities.Initialize(this);
 
         _viewport = new Viewport(
             0,
@@ -87,12 +177,38 @@ public partial class GraphicsDevice
             _viewport.MinDepth,
             _viewport.MaxDepth);
 
+        _scissorRectangle = new Rectangle(
+            0,
+            0,
+            PresentationParameters.BackBufferWidth,
+            PresentationParameters.BackBufferHeight);
+
         // Begin a new frame it if was previously rendering.
         if (_currentFrame > -1)
         {
             _currentFrame = -1;
             BeginFrame();
         }
+    }
+
+    internal unsafe void PlatformOnWindowResized()
+    {
+        OnPresentationChanged();
+    }
+
+    private unsafe void UpdateBackBufferMultiSampleCount(int requestedMultiSampleCount)
+    {
+        int actualMultiSampleCount = MGG.GraphicsDevice_GetBackBufferMultiSampleCount(Handle);
+
+        if (PlatformInfo.GraphicsBackend == GraphicsBackend.OpenGL
+            && actualMultiSampleCount == 0
+            && requestedMultiSampleCount > 0)
+        {
+            PresentationParameters.MultiSampleCount = requestedMultiSampleCount;
+            return;
+        }
+
+        PresentationParameters.MultiSampleCount = actualMultiSampleCount;
     }
 
     private unsafe void BeginFrame()
@@ -115,8 +231,22 @@ public partial class GraphicsDevice
         _vertexBuffersDirty = true;
         Textures.Dirty();
         SamplerStates.Dirty();
+        VertexTextures.Dirty();
+        VertexSamplerStates.Dirty();
 
-        PlatformApplyDefaultRenderTarget();
+        MGG.GraphicsDevice_SetViewport(
+            Handle,
+            _viewport.X,
+            _viewport.Y,
+            _viewport.Width,
+            _viewport.Height,
+            _viewport.MinDepth,
+            _viewport.MaxDepth);
+
+        if (_currentRenderTargetCount == 0)
+        {
+            PlatformApplyDefaultRenderTarget();
+        }
     }
 
     private unsafe void PlatformClear(ClearOptions options, Vector4 color, float depth, int stencil)
@@ -129,6 +259,24 @@ public partial class GraphicsDevice
 
     private unsafe void PlatformDispose()
     {
+        foreach (var vb in _userVertexBuffers.Values)
+            vb.Dispose();
+        _userVertexBuffers.Clear();
+
+        if (_userIndexBuffer16 != null)
+        {
+            _userIndexBuffer16.Dispose();
+            _userIndexBuffer16 = null;
+        }
+
+        if (_userIndexBuffer32 != null)
+        {
+            _userIndexBuffer32.Dispose();
+            _userIndexBuffer32 = null;
+        }
+
+        DefaultTexture.Dispose();
+
         if (Handle != null)
         {
             MGG.GraphicsDevice_Destroy(Handle);
@@ -164,34 +312,52 @@ public partial class GraphicsDevice
     {
         BeginFrame();
 
-        MGG.GraphicsDevice_SetRenderTargets(Handle, null, 0);
+        // OpenGL leaves these bindings stale after a render target switch.
+        // Need to set this to dirty so the state gets pushed again on the next apply.
+        if (PlatformInfo.GraphicsBackend == GraphicsBackend.OpenGL)
+        {
+            _rasterizerStateDirty = true;
+            Textures.Dirty();
+        }
+
+        MGG.GraphicsDevice_SetRenderTargets(Handle, null, null, 0);
     }
 
-    private void PlatformResolveRenderTargets()
+    private unsafe void PlatformResolveRenderTargets()
     {
-        // Resolving MSAA render targets should be done here.
+        MGG.GraphicsDevice_ResolveRenderTargets(Handle);
     }
 
     private unsafe IRenderTarget PlatformApplyRenderTargets()
     {
         BeginFrame();
 
+        // OpenGL leaves these bindings stale after a render target switch.
+        // Need to set this to dirty so the state gets pushed again on the next apply.
+        if (PlatformInfo.GraphicsBackend == GraphicsBackend.OpenGL)
+        {
+            _rasterizerStateDirty = true;
+            Textures.Dirty();
+        }
+
         Array.Clear(_curRenderTargets, 0, 4);
 
-        RenderTarget2D first = null;
+        IRenderTarget first = null;
 
         for (var i = 0; i < _currentRenderTargetCount; i++)
         {
             var binding = _currentRenderTargetBindings[i];
-            var target = binding.RenderTarget as RenderTarget2D;
+            var target = binding.RenderTarget;
             _curRenderTargets[i] = target.Handle;
+            _currentRenderTargetArraySlices[i] = binding.ArraySlice;
             if (i == 0)
-                first = target;
+                first = target as IRenderTarget;
         }
 
         fixed (MGG_Texture** targets = _curRenderTargets)
-            MGG.GraphicsDevice_SetRenderTargets(Handle, targets, _currentRenderTargetCount);
-        
+        fixed (int* arraySlices = _currentRenderTargetArraySlices)
+            MGG.GraphicsDevice_SetRenderTargets(Handle, targets, arraySlices, _currentRenderTargetCount);
+
         return first;
     }
 
@@ -202,15 +368,12 @@ public partial class GraphicsDevice
 
     private void PlatformApplyBlend()
     {
-        if (_blendStateDirty)
+        // BlendFactor goes through the same native call as BlendState.
+        // If it changes, we need to reapply the state.
+        if (_blendStateDirty || _blendFactorDirty)
         {
             _actualBlendState.PlatformApplyState(this);
             _blendStateDirty = false;
-        }
-
-        if (_blendFactorDirty)
-        {
-            // TODO?
             _blendFactorDirty = false;
         }
     }
@@ -238,17 +401,38 @@ public partial class GraphicsDevice
         if (_pixelShader == null)
             throw new InvalidOperationException("A pixel shader must be set!");
 
+        bool layoutChanged = false;
+
+        // Change the vertex shader first as it can cause changes
+        // to other states that the shader depends on.
+        if (_vertexShaderDirty)
+        {
+            MGG.GraphicsDevice_SetShader(Handle, ShaderStage.Vertex, _vertexShader.Handle);
+            _vertexBuffersDirty = true;
+            unchecked { _graphicsMetrics._vertexShaderCount++; }
+        }
+
+        if (_pixelShaderDirty)
+        {
+            MGG.GraphicsDevice_SetShader(Handle, ShaderStage.Pixel, _pixelShader.Handle);
+            unchecked { _graphicsMetrics._pixelShaderCount++; }
+        }
+
         if (_indexBufferDirty)
         {
             if (_indexBuffer != null)
                 MGG.GraphicsDevice_SetIndexBuffer(Handle, _indexBuffer.IndexElementSize, _indexBuffer.Handle);
-            _indexBufferDirty = false;
         }
 
-        if (_vertexBuffersDirty && _vertexBuffers.Count > 0)
+        if (layoutChanged || _vertexBuffersDirty)
         {
-            var numBuffers = _vertexBuffers.Count;
-            for (var slot = 0; slot < numBuffers; slot++)
+            var layout = _vertexShader.GetOrCreateLayout(_vertexBuffers);
+            MGG.GraphicsDevice_SetInputLayout(Handle, layout);
+        }
+
+        if (_vertexBuffersDirty)
+        {
+            for (var slot = 0; slot < _vertexBuffers.Count; slot++)
             {
                 var vertexBufferBinding = _vertexBuffers.Get(slot);
                 var buffer = vertexBufferBinding.VertexBuffer;
@@ -256,27 +440,6 @@ public partial class GraphicsDevice
                 MGG.GraphicsDevice_SetVertexBuffer(Handle, slot, buffer.Handle, vertexBufferBinding.VertexOffset);
             }
         }
-
-        if (_vertexShaderDirty)
-        {
-            MGG.GraphicsDevice_SetShader(Handle, ShaderStage.Vertex, _vertexShader.Handle);
-            unchecked { _graphicsMetrics._vertexShaderCount++; }
-        }
-
-        if (_vertexShaderDirty || _vertexBuffersDirty)
-        {
-            var layout = _vertexShader.GetOrCreateLayout(_vertexBuffers);
-            MGG.GraphicsDevice_SetInputLayout(Handle, layout);
-            _vertexShaderDirty = _vertexBuffersDirty = false;
-        }
-
-        if (_pixelShaderDirty)
-        {
-            MGG.GraphicsDevice_SetShader(Handle, ShaderStage.Pixel, _pixelShader.Handle);
-            _pixelShaderDirty = false;
-            unchecked { _graphicsMetrics._pixelShaderCount++; }
-        }
-
         _vertexConstantBuffers.SetConstantBuffers(this);
         _pixelConstantBuffers.SetConstantBuffers(this);
 
@@ -285,6 +448,11 @@ public partial class GraphicsDevice
 
         Textures.SetTextures(this);
         SamplerStates.PlatformSetSamplers(this);
+
+        _indexBufferDirty = false;
+        _vertexBuffersDirty = false;
+        _vertexShaderDirty = false;
+        _pixelShaderDirty = false;
     }
 
     private int SetUserVertexBuffer<T>(T[] vertexData, int vertexOffset, int vertexCount, VertexDeclaration vertexDecl)
@@ -377,6 +545,10 @@ public partial class GraphicsDevice
     private unsafe void PlatformDrawIndexedPrimitives(PrimitiveType primitiveType, int baseVertex, int startIndex, int primitiveCount)
     {
         ApplyState(true);
+        if (baseVertex < 0)
+            baseVertex = 0;
+        if (startIndex < 0)
+            startIndex = 0;
 
         MGG.GraphicsDevice_DrawIndexed(Handle, primitiveType, primitiveCount, startIndex, baseVertex);
     }
@@ -392,6 +564,8 @@ public partial class GraphicsDevice
     private unsafe void PlatformDrawPrimitives(PrimitiveType primitiveType, int vertexStart, int vertexCount)
     {
         ApplyState(true);
+        if (vertexStart < 0)
+            vertexStart = 0;
 
         MGG.GraphicsDevice_Draw(Handle, primitiveType, vertexStart, vertexCount);
     }
@@ -420,18 +594,62 @@ public partial class GraphicsDevice
     {
         ApplyState(true);
 
-        MGG.GraphicsDevice_DrawIndexedInstanced(Handle, primitiveType, primitiveCount, startIndex, baseVertex, instanceCount);
+        MGG.GraphicsDevice_DrawIndexedInstanced(Handle, primitiveType, primitiveCount, startIndex, baseVertex, baseInstance, instanceCount);
     }
 
-    private void PlatformGetBackBufferData<T>(Rectangle? rect, T[] data, int startIndex, int count) where T : struct
+    private unsafe void PlatformGetBackBufferData<T>(Rectangle? rect, T[] data, int startIndex, int count) where T : struct
     {
-        throw new NotImplementedException();
+        var rectangle = rect ?? new Rectangle(0, 0, PresentationParameters.BackBufferWidth, PresentationParameters.BackBufferHeight);
+        var tSize = Marshal.SizeOf<T>();
+        GCHandle dataHandle = default;
+        try
+        {
+            dataHandle = GCHandle.Alloc(
+                data, GCHandleType.Pinned);
+            IntPtr pData = dataHandle.AddrOfPinnedObject();
+            MGG.GraphicsDevice_GetBackBufferData(
+                Handle,
+                rectangle.X,
+                rectangle.Y,
+                rectangle.Width,
+                rectangle.Height,
+                pData + startIndex * tSize,
+                count,
+                tSize);
+        }
+        finally
+        {
+            if (dataHandle.IsAllocated)
+            {
+                dataHandle.Free();
+            }
+        }
     }
 
-    private static Rectangle PlatformGetTitleSafeArea(int x, int y, int width, int height)
+    private static unsafe Rectangle PlatformGetTitleSafeArea(int x, int y, int width, int height)
     {
         MGG.GraphicsDevice_GetTitleSafeArea(ref x, ref y, ref width, ref height);
 
         return new Rectangle(x, y, width, height);
+    }
+
+    /// <summary>
+    /// Retrieves the native graphics API handles for XR or external interop.
+    /// <see cref="NativeGraphicsHandles.LogicalDevice"/> is populated for all native backends.
+    /// <see cref="NativeGraphicsHandles.PhysicalDevice"/> and <see cref="NativeGraphicsHandles.Queue"/> are populated for <see cref="GraphicsBackend.Vulkan"/> and <see cref="GraphicsBackend.DirectX12"/>.
+    /// Check <see cref="NativeGraphicsHandles.Backend"/> for backend-specific field availability.
+    /// </summary>
+    public unsafe NativeGraphicsHandles GetNativeHandles()
+    {
+        MGG.GraphicsDevice_GetNativeHandles(Handle, out var native);
+
+        return new NativeGraphicsHandles(
+            (GraphicsBackend)native.Backend,
+            native.Instance,
+            native.PhysicalDevice,
+            native.LogicalDevice,
+            native.Queue,
+            native.QueueFamilyIndex,
+            native.QueueIndex);
     }
 }

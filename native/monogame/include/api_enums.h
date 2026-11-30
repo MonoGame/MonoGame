@@ -1,4 +1,4 @@
-// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) MonoGame Foundation, Inc
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
@@ -68,6 +68,11 @@ enum class MGSurfaceFormat : mgint
     Rgba8Etc2 = 94,
     SRgb8A8Etc2 = 95,
     Astc4X4Rgba = 96,
+    Astc5X5Rgba = 97,
+    Astc6X6Rgba = 98,
+    Astc8X8Rgba = 99,
+    Astc10X10Rgba = 100,
+    Astc12X12Rgba = 101,
 };
 
 enum class MGDepthFormat : mgint
@@ -228,6 +233,23 @@ enum class MGRenderTargetUsage : mgint
     PlatformContents = 2,
 };
 
+enum class MGVertexElementUsage : mgint
+{
+    Position = 0,
+    Color = 1,
+    TextureCoordinate = 2,
+    Normal = 3,
+    Binormal = 4,
+    Tangent = 5,
+    BlendIndices = 6,
+    BlendWeight = 7,
+    Depth = 8,
+    Fog = 9,
+    PointSize = 10,
+    Sample = 11,
+    TessellateFactor = 12,
+};
+
 enum class MGVertexElementFormat : mgint
 {
     Single = 0,
@@ -242,6 +264,17 @@ enum class MGVertexElementFormat : mgint
     NormalizedShort4 = 9,
     HalfVector2 = 10,
     HalfVector4 = 11,
+};
+
+enum class MGProcessorType : mguint
+{
+    ZeroTransparentPixels = 1,
+};
+
+enum class MGSongEventType : mgint
+{
+    Completed = 0,
+    Failed = 1,
 };
 
 enum class MGGameRunBehavior : mgint
@@ -270,6 +303,10 @@ enum class MGEventType : mguint
     ControllerStateChange = 15,
     DropFile = 16,
     DropComplete = 17,
+    WindowFullscreenChanged = 18,
+    TouchPressed = 19,
+    TouchMoved = 20,
+    TouchReleased = 21,
 };
 
 enum class MGKeys : mgint
@@ -488,12 +525,13 @@ enum class MGMonoGamePlatform : mgint
     Windows = 4,
     WebGL = 5,
     XboxOne = 6,
-    WindowsGDK = 7,
+    WindowsDX12 = 7,
     XboxSeries = 8,
     PlayStation4 = 9,
     PlayStation5 = 10,
     NintendoSwitch = 11,
     DesktopVK = 12,
+    NintendoSwitch2 = 13,
 };
 
 enum class MGGraphicsBackend : mgint
@@ -519,6 +557,16 @@ enum class MGSystemCursor : mgint
     SizeAll = 9,
     No = 10,
     Hand = 11,
+};
+
+enum class MGSensorState : mgint
+{
+    NotSupported = 0,
+    Ready = 1,
+    Initializing = 2,
+    NoData = 3,
+    NoPermissions = 4,
+    Disabled = 5,
 };
 
 enum class MGGamePadType : mgint

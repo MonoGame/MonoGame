@@ -1,4 +1,4 @@
-// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) MonoGame Foundation, Inc
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
@@ -6,7 +6,14 @@
 
 #include "mg_common.h"
 
-#include <sdl.h>
+#include <SDL.h>
+#include <string>
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/html5.h>
+#include "MGP_sdl_browser.h"
+#include "../web/MGP_web.h"
+#endif
 
 #if _WIN32
 #include <combaseapi.h>
@@ -17,8 +24,42 @@ struct MGP_Platform
 {
     std::vector<MGP_Window*> windows;
     std::queue<MGP_Event> queued_events;
+    std::string currentDropFilePath;
     std::map<mgint, SDL_GameController*> controllers;
 };
+
+// TODO: Implementation is for web only, other platforms this is stub
+//       Implement android/ios if/when those platforms are moved to native.
+MG_EXPORT mgbyte MGP_KeyboardInput_Show(const char* title, const char* description, const char* defaultText, mgbyte password)
+{
+#if defined(__EMSCRIPTEN__)
+    return MGP_Web_KeyboardInput_Show(title, description, defaultText, password);
+#else
+    return 0;
+#endif
+}
+
+// TODO: Implementation is for web only, other platforms this is stub
+//       Implement android/ios if/when those platforms are moved to native.
+MG_EXPORT mgbyte MGP_KeyboardInput_GetResult(void*& result, mgbyte& cancelled)
+{
+#if defined(__EMSCRIPTEN__)
+    return MGP_Web_KeyboardInput_GetResult(result, cancelled);
+#else
+    result = nullptr;
+    cancelled = 1;
+    return 0;
+#endif
+}
+
+// TODO: Implementation is for web only, other platforms this is stub
+//       Implement android/ios if/when those platforms are moved to native.
+MG_EXPORT void MGP_KeyboardInput_Cancel()
+{
+#if defined(__EMSCRIPTEN__)
+    MGP_Web_KeyboardInput_Cancel();
+#endif
+}
 
 static std::map<int, MGKeys> s_keymap
 {
@@ -180,6 +221,17 @@ struct MGP_Window
 	std::string identifier;
 
     SDL_Window* window = nullptr;
+    SDL_Window* retiredWindow = nullptr;
+
+#if defined(__EMSCRIPTEN__)
+    mgbyte allowUserResizing = false;
+#endif
+#if defined(MG_OPENGL)
+    mgint contextMajorVersion = 4;
+    mgint contextMinorVersion = 1;
+    MGP_WindowCreateInfo windowCreateInfo = {};
+    bool hasWindowCreateInfo = false;
+#endif
 };
 
 struct MGP_Cursor
@@ -190,18 +242,51 @@ struct MGP_Cursor
 
 MGP_Platform* MGP_Platform_Create(MGGameRunBehavior& behavior)
 {
-	SDL_Init(
-		SDL_INIT_VIDEO |
-		SDL_INIT_JOYSTICK |
-		SDL_INIT_GAMECONTROLLER |
-		SDL_INIT_HAPTIC);
+    // NOTE: Use this on Windows when you see:
+    //
+    // Detected memory leaks!
+    // Dumping objects ->
+    // {327} normal block at 0x000001AFF5CB3F10, 120 bytes long.
+    //
+    // The number in the {} is the allocation number.  Put it below
+    // to have the debugger stop on that allocation so you can
+    // identify the source of the memory leak.
+    //
+	//_CrtSetBreakAlloc(327);
+
+#if defined(__EMSCRIPTEN__)
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
+
+	if (SDL_WasInit(0) == 0) {
+        Uint32 initFlags =
+            SDL_INIT_VIDEO |
+            SDL_INIT_JOYSTICK |
+            SDL_INIT_GAMECONTROLLER;
+
+#if !defined(__EMSCRIPTEN__)
+        initFlags |= SDL_INIT_HAPTIC;
+#endif
+
+		if (SDL_Init(initFlags) < 0)
+		{
+			printf("SDL_Init failed: %s\n", SDL_GetError());
+            fflush(stdout);
+
+			return nullptr;
+		}
+	}
 
 	SDL_DisableScreenSaver();
 
 	SDL_SetHint("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0");
 	SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
 
+#if defined(__EMSCRIPTEN__)
+    behavior = MGGameRunBehavior::Asynchronous;
+#else
 	behavior = MGGameRunBehavior::Synchronous;
+#endif
 
 	auto platform = new MGP_Platform();
 	return platform;
@@ -211,6 +296,10 @@ void MGP_Platform_Destroy(MGP_Platform* platform)
 {
 	assert(platform != nullptr);
 
+#if defined(__EMSCRIPTEN__)
+    MGP_Web_OnPlatformDestroyed(platform);
+#endif
+
 	// Destroy any active windows that may have been leaked.
 	for (auto window : platform->windows)
 		MGP_Window_Destroy(window);
@@ -218,34 +307,33 @@ void MGP_Platform_Destroy(MGP_Platform* platform)
 	delete platform;
 }
 
-const char* MGP_Platform_MakePath(const char* location, const char* path)
+void* MGP_Platform_MakePath(const char* location, const char* path)
 {
     assert(location != nullptr);
     assert(path != nullptr);
 
-    size_t length = strlen(path) + 1;
-    if (location[0])
-        length += strlen(location) + 1;
+    size_t location_len = strlen(location);
+    size_t path_len = strlen(path);
+    size_t separator_len = (location_len > 0) ? strlen(MG_PATH_SEPARATOR) : 0;
 
-#if _WIN32
-    // Windows requires marshaled strings to be allocated like this.
-    char* fpath = (char*)CoTaskMemAlloc(length);    
-#else
-    char* fpath = (char*)malloc(length);
-#endif
+    size_t length = location_len + separator_len + path_len + 1;
 
-    if (location[0])
-    {
-        strcpy_s(fpath, length, location);
-        strcat_s(fpath, length, MG_PATH_SEPARATOR);
-        strcat_s(fpath, length, path);
-    }
-    else
-    {
-        strcpy_s(fpath, length, path);
+    char* fpath = (char*)SDL_malloc(length);
+    assert(fpath != nullptr);
+
+    if (location_len > 0) {
+        snprintf(fpath, length, "%s%s%s", location, MG_PATH_SEPARATOR, path);
+    } else {
+        snprintf(fpath, length, "%s", path);
     }
 
-    return fpath;
+	return reinterpret_cast<void*>(fpath);
+}
+
+void MGP_Platform_Free(void* ptr)
+{
+    assert(ptr != nullptr);
+    SDL_free(ptr);
 }
 
 void MGP_Platform_BeforeInitialize(MGP_Platform* platform)
@@ -257,6 +345,14 @@ MGMonoGamePlatform MGP_Platform_GetPlatform()
 {
 #if MG_VULKAN
     return MGMonoGamePlatform::DesktopVK;
+#elif MG_DIRECTX12
+    return MGMonoGamePlatform::WindowsDX12;
+#elif MG_OPENGL
+#if defined(__EMSCRIPTEN__)
+    return MGMonoGamePlatform::WebGL;
+#else
+    return MGMonoGamePlatform::DesktopGL;
+#endif
 #else
     assert(false);
     return (MGMonoGamePlatform)-1;
@@ -267,11 +363,65 @@ MGGraphicsBackend MGP_Platform_GetGraphicsBackend()
 {
 #if MG_VULKAN
     return MGGraphicsBackend::Vulkan;
+#elif MG_DIRECTX12
+    return MGGraphicsBackend::DirectX12;
+#elif MG_OPENGL
+    return MGGraphicsBackend::OpenGL;
 #else
     assert(false);
     return (MGGraphicsBackend)-1;
 #endif
 
+}
+
+mgint MGP_Touch_GetMaximumTouchCount()
+{
+#if defined(__EMSCRIPTEN__)
+    return MGP_Web_GetMaximumTouchCount();
+#else
+    return 0;
+#endif
+}
+
+MG_EXPORT mgbyte MGP_Accelerometer_IsSupported()
+{
+#if defined(__EMSCRIPTEN__)
+    return MGP_Web_Accelerometer_IsSupported();
+#else
+    return 0;
+#endif
+}
+
+MG_EXPORT MGSensorState MGP_Accelerometer_GetState()
+{
+#if defined(__EMSCRIPTEN__)
+    return MGP_Web_Accelerometer_GetState();
+#else
+    return MGSensorState::NotSupported;
+#endif
+}
+
+MG_EXPORT void MGP_Accelerometer_Start()
+{
+#if defined(__EMSCRIPTEN__)
+    MGP_Web_Accelerometer_Start();
+#endif
+}
+
+MG_EXPORT void MGP_Accelerometer_Stop()
+{
+#if defined(__EMSCRIPTEN__)
+    MGP_Web_Accelerometer_Stop();
+#endif
+}
+
+MG_EXPORT mgbyte MGP_Accelerometer_GetReading(mgfloat& x, mgfloat& y, mgfloat& z, mgint& sequence)
+{
+#if defined(__EMSCRIPTEN__)
+    return MGP_Web_Accelerometer_GetReading(x, y, z, sequence);
+#else
+    return 0;
+#endif
 }
 
 static MGP_Window* MGP_WindowFromId(MGP_Platform* platform, Uint32 windowId)
@@ -286,6 +436,31 @@ static MGP_Window* MGP_WindowFromId(MGP_Platform* platform, Uint32 windowId)
 
     return nullptr;
 }
+
+#if defined(__EMSCRIPTEN__)
+static bool MGP_Sdl_HasBrowserPointerLock()
+{
+    EmscriptenPointerlockChangeEvent status = {};
+    return emscripten_get_pointerlock_status(&status) == EMSCRIPTEN_RESULT_SUCCESS
+        && status.isActive != 0;
+}
+
+static bool MGP_Sdl_IsBrowserPointerLockPending()
+{
+    return MGP_Web_IsPointerLockEnabled() != 0
+        && SDL_GetRelativeMouseMode() == SDL_TRUE
+        && !MGP_Sdl_HasBrowserPointerLock();
+}
+
+void MGP_Sdl_PushEvent(MGP_Platform* platform, const MGP_Event& event_)
+{
+    assert(platform != nullptr);
+
+    MGP_Event queuedEvent = event_;
+    queuedEvent.Timestamp = SDL_GetTicks();
+    platform->queued_events.push(queuedEvent);
+}
+#endif
 
 static int UTF8ToUnicode(int utf8)
 {
@@ -381,7 +556,7 @@ static MGControllerInput FromSDLAxis(Uint8 axis)
     }
 }
 
-mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
+mgbyte MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
 {
 	assert(platform != nullptr);
 
@@ -394,6 +569,12 @@ mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
     {
         event_ = platform->queued_events.front();
         platform->queued_events.pop();
+
+#if defined(__EMSCRIPTEN__)
+        if (event_.Type == MGEventType::DropComplete)
+            MGP_Web_OnDropCompleteDispatched();
+#endif
+
         return true;
     }
 
@@ -417,25 +598,34 @@ mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
         case SDL_EventType::SDL_CONTROLLERDEVICEADDED:
         {
             auto controller = SDL_GameControllerOpen(ev.cdevice.which);
-            platform->controllers.emplace(ev.cdevice.which, controller);
-            event_.Type = MGEventType::ControllerAdded;
-            event_.Timestamp = ev.cdevice.timestamp;
-            event_.Controller.Id = ev.cdevice.which;
-            event_.Controller.Input = MGControllerInput::INVALID;
-            event_.Controller.Value = 0;
-            return true;
+            if (controller != nullptr)
+            {
+                auto instanceId = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller));
+                platform->controllers.emplace(instanceId, controller);
+                event_.Type = MGEventType::ControllerAdded;
+                event_.Timestamp = ev.cdevice.timestamp;
+                event_.Controller.Id = instanceId;
+                event_.Controller.Input = MGControllerInput::INVALID;
+                event_.Controller.Value = 0;
+                return true;
+            }
+            break;
         }
         case SDL_EventType::SDL_CONTROLLERDEVICEREMOVED:
         {
             auto controller = platform->controllers[ev.cdevice.which];
-            platform->controllers.erase(ev.cdevice.which);
-            SDL_GameControllerClose(controller);
-            event_.Type = MGEventType::ControllerRemoved;
-            event_.Timestamp = ev.cdevice.timestamp;
-            event_.Controller.Id = ev.cdevice.which;
-            event_.Controller.Input = MGControllerInput::INVALID;
-            event_.Controller.Value = 0;
-            return true;
+            if (controller != nullptr)
+            {
+                platform->controllers.erase(ev.cdevice.which);
+                SDL_GameControllerClose(controller);
+                event_.Type = MGEventType::ControllerRemoved;
+                event_.Timestamp = ev.cdevice.timestamp;
+                event_.Controller.Id = ev.cdevice.which;
+                event_.Controller.Input = MGControllerInput::INVALID;
+                event_.Controller.Value = 0;
+                return true;
+            }
+            break;
         }
         case SDL_EventType::SDL_CONTROLLERBUTTONUP:
             event_.Type = MGEventType::ControllerStateChange;
@@ -457,10 +647,24 @@ mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
             event_.Controller.Id = ev.caxis.which;
             event_.Controller.Input = FromSDLAxis(ev.caxis.axis);
             event_.Controller.Value = ev.caxis.value;
+            if (event_.Controller.Input == MGControllerInput::LeftStickY || event_.Controller.Input == MGControllerInput::RightStickY)
+            {
+                // MonoGame has an inverted Y value convention compared to SDL, and we
+                // need to take care of the special case of -32768 because it would otherwise
+                // overflow into -32768 when inverted.
+                // (This maps the range of values to -32767:32767 instead of SDL's -32768:32767)
+                event_.Controller.Value = (event_.Controller.Value == -32768 ? 32767 : ~event_.Controller.Value + 1);
+            }
             return true;
             break;
 
         case SDL_EventType::SDL_MOUSEMOTION:
+#if defined(__EMSCRIPTEN__)
+            // SDL receives absolute hover coordinates until the browser confirms the
+            // requested lock. Retain the game's logical cursor position during that gap.
+            if (MGP_Sdl_IsBrowserPointerLockPending())
+                break;
+#endif
             event_.Type = MGEventType::MouseMove;
             event_.MouseMove.Window = MGP_WindowFromId(platform, ev.motion.windowID);
             event_.MouseMove.X = ev.motion.x;
@@ -473,11 +677,13 @@ mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
             event_.MouseWheel.Scroll = ev.wheel.y * MOUSE_WHEEL_DELTA;
             event_.MouseWheel.ScrollH = ev.wheel.x * MOUSE_WHEEL_DELTA;
             return true;
-        
+
         case SDL_EventType::SDL_MOUSEBUTTONUP:
         case SDL_EventType::SDL_MOUSEBUTTONDOWN:
             event_.Type = ev.type == SDL_EventType::SDL_MOUSEBUTTONDOWN ? MGEventType::MouseButtonDown : MGEventType::MouseButtonUp;
             event_.MouseButton.Window = MGP_WindowFromId(platform, ev.button.windowID);
+            event_.MouseButton.X = ev.button.x;
+            event_.MouseButton.Y = ev.button.y;
             switch (ev.button.button)
             {
                 default:
@@ -498,6 +704,39 @@ mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
                     break;
             }
             return true;
+
+        case SDL_EventType::SDL_FINGERDOWN:
+        case SDL_EventType::SDL_FINGERMOTION:
+        case SDL_EventType::SDL_FINGERUP:
+        {
+            MGP_Window* window = MGP_WindowFromId(platform, ev.tfinger.windowID);
+            if (window == nullptr)
+                break;
+
+            mgint width = 0;
+            mgint height = 0;
+            SDL_GetWindowSize(window->window, &width, &height);
+
+            switch (ev.type)
+            {
+                case SDL_EventType::SDL_FINGERDOWN:
+                    event_.Type = MGEventType::TouchPressed;
+                    break;
+                case SDL_EventType::SDL_FINGERMOTION:
+                    event_.Type = MGEventType::TouchMoved;
+                    break;
+                case SDL_EventType::SDL_FINGERUP:
+                    event_.Type = MGEventType::TouchReleased;
+                    break;
+            }
+
+            event_.Timestamp = ev.tfinger.timestamp;
+            event_.Touch.Window = window;
+            event_.Touch.Id = static_cast<mgint>(ev.tfinger.fingerId);
+            event_.Touch.X = static_cast<mgint>(ev.tfinger.x * width);
+            event_.Touch.Y = static_cast<mgint>(ev.tfinger.y * height);
+            return true;
+        }
 
         case SDL_EventType::SDL_KEYDOWN:
         {
@@ -593,18 +832,56 @@ mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
             switch (ev.window.event)
             {
             case SDL_WINDOWEVENT_RESIZED:
-            case SDL_WINDOWEVENT_SIZE_CHANGED:
+            {
+#if defined(__EMSCRIPTEN__)
+                // The host reports adaptive layout in device pixels. SDL reports
+                // its browser resize callback in CSS pixels, which would otherwise
+                // overwrite the drawing-buffer dimensions after every layout change.
+                if (MGP_Web_IsBrowserCanvasResizeManaged() != 0)
+                    break;
+#endif
                 event_.Type = MGEventType::WindowResized;
                 event_.Window.Data1 = ev.window.data1;
                 event_.Window.Data2 = ev.window.data2;
                 return true;
-                break;
+            }
+
+            case SDL_WINDOWEVENT_SIZE_CHANGED:
+            {
+#if defined(__EMSCRIPTEN__)
+                // A programmatic SDL_SetWindowSize uses SIZE_CHANGED. It remains
+                // independent from host-managed browser layout resizing.
+                if (MGP_Web_IsDuplicateBrowserResize(
+                    reinterpret_cast<MGP_Window*>(event_.Window.Window),
+                    ev.window.data1,
+                    ev.window.data2))
+                {
+                    break;
+                }
+#endif
+                event_.Type = MGEventType::WindowResized;
+                event_.Window.Data1 = ev.window.data1;
+                event_.Window.Data2 = ev.window.data2;
+                return true;
+            }
             case SDL_WINDOWEVENT_FOCUS_GAINED:
+#if defined(__EMSCRIPTEN__)
+                // BrowserWindow owns the browser focus lifecycle. SDL still
+                // receives this callback to maintain its internal input state.
+                break;
+#else
                 event_.Type = MGEventType::WindowGainedFocus;
                 return true;
+#endif
             case SDL_WINDOWEVENT_FOCUS_LOST:
+#if defined(__EMSCRIPTEN__)
+                // BrowserWindow owns the browser focus lifecycle. SDL still
+                // resets pressed keys before this event reaches MonoGame.
+                break;
+#else
                 event_.Type = MGEventType::WindowLostFocus;
                 return true;
+#endif
             case SDL_WINDOWEVENT_MOVED:
                 event_.Type = MGEventType::WindowMoved;
                 event_.Window.Data1 = ev.window.data1;
@@ -623,11 +900,10 @@ mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
             event_.Type = MGEventType::DropFile;
             event_.Drop.Window = MGP_WindowFromId(platform, ev.drop.windowID);
 
-            static char TempPath[_MAX_PATH];
-            strcpy_s(TempPath, _MAX_PATH, ev.drop.file);
+            platform->currentDropFilePath = ev.drop.file;
             SDL_free(ev.drop.file);
 
-            event_.Drop.File = TempPath;
+            event_.Drop.File = const_cast<char*>(platform->currentDropFilePath.c_str());
             return true;
         }
 
@@ -642,56 +918,284 @@ mgbool MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
     return false;
 }
 
-mgbool MGP_Platform_BeforeRun(MGP_Platform* platform)
+mgbyte MGP_Platform_BeforeRun(MGP_Platform* platform)
 {
 	assert(platform != nullptr);
 	return true;
 }
 
-mgbool MGP_Platform_BeforeUpdate(MGP_Platform* platform)
+mgbyte MGP_Platform_BeforeUpdate(MGP_Platform* platform)
 {
 	assert(platform != nullptr);
 	return true;
 }
 
-mgbool MGP_Platform_BeforeDraw(MGP_Platform* platform)
+mgbyte MGP_Platform_BeforeDraw(MGP_Platform* platform)
 {
 	assert(platform != nullptr);
+
+    // TO DO: Vulkan wants that we stop rendering if the window is minimized on Windows (because surface extent is 0x0 when this happens, which will crash Vulkan).
+    // This code assume that we only have one primary window. If we ever implement multi-window support, this will need to be changed.
+    for (auto window : platform->windows)
+    {
+        if (window != nullptr && window->window != nullptr)
+        {
+            auto flags = SDL_GetWindowFlags(window->window);
+            if ((flags & SDL_WINDOW_MINIMIZED) != 0)
+                return false;
+        }
+    }
+
 	return true;
 }
 
-MGP_Window* MGP_Window_Create(
-    MGP_Platform* platform,
+#if MG_OPENGL
+static mgbyte MGP_Window_DetectOpenGLVersion(int &majorVersion, int &minorVersion)
+{
+    SDL_Window * tempWindow = SDL_CreateWindow(
+        "Temp",
+        SDL_WINDOWPOS_UNDEFINED,
+        SDL_WINDOWPOS_UNDEFINED,
+        1,
+        1,
+        SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL
+    );
+    if (!tempWindow)
+        return false;
+
+    SDL_GLContext tempContext = nullptr;
+
+    for (int major = majorVersion; major >= 3; --major)
+    {
+        for (int minor = minorVersion; minor >= 1; --minor)
+        {
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, major);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minor);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+
+            tempContext = SDL_GL_CreateContext(tempWindow);
+            if (tempContext)
+            {
+                majorVersion = major;
+                minorVersion = minor;
+                SDL_GL_DeleteContext(tempContext);
+                SDL_DestroyWindow(tempWindow);
+                return true;
+            }
+        }
+    }
+
+    printf("Failed to detect a suitable OpenGL version, falling back to default 3.1\n");
+    majorVersion = 3;
+    minorVersion = 1;
+
+    SDL_GL_DeleteContext(tempContext);
+    SDL_DestroyWindow(tempWindow);
+    return false;
+}
+#endif
+
+static mgbyte MGP_Window_CreateNativeWindowInternal(
+    MGP_Window* window,
     mgint& width,
     mgint& height,
-    const char* title)
+    const char* title,
+    const MGP_WindowCreateInfo* windowCreateInfo)
 {
-	assert(platform != nullptr);
+	assert(window!= nullptr);
     assert(width > 0);
     assert(height > 0);
 
-	auto window = new MGP_Window();
-	window->platform = platform;
+    if (window->window != nullptr)
+        return true;
 
     // TODO: Why did this start with SDL_WINDOW_FULLSCREEN_DESKTOP in the old C# SDL?
     // We should write coments to document odd behaviors like this.
 
 	Uint32 flags = SDL_WINDOW_HIDDEN;// | SDL_WINDOW_FULLSCREEN_DESKTOP;
 
-#if MG_VULKAN
+#if defined(MG_VULKAN) || defined(MG_DIRECTX12)
 	flags |= SDL_WINDOW_VULKAN;
+#elif defined(MG_OPENGL)
+#if defined(__EMSCRIPTEN__)
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+#else
+    if (!MGP_Window_DetectOpenGLVersion(window->contextMajorVersion, window->contextMinorVersion))
+    {
+        return false;
+    }
+
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, window->contextMajorVersion);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, window->contextMinorVersion);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+#endif
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, windowCreateInfo != nullptr ? windowCreateInfo->RedSize : 8);
+    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, windowCreateInfo != nullptr ? windowCreateInfo->GreenSize : 8);
+    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, windowCreateInfo != nullptr ? windowCreateInfo->BlueSize : 8);
+    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, windowCreateInfo != nullptr ? windowCreateInfo->AlphaSize : 8);
+    SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, windowCreateInfo != nullptr ? windowCreateInfo->FramebufferSrgbCapable : 0);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, windowCreateInfo != nullptr ? windowCreateInfo->DepthSize : 24);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, windowCreateInfo != nullptr ? windowCreateInfo->StencilSize : 8);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, windowCreateInfo != nullptr ? windowCreateInfo->MultiSampleBuffers : 0);
+    SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, windowCreateInfo != nullptr ? windowCreateInfo->MultiSampleSamples : 0);
+    SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
+#if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#else
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+#endif
+    flags |= SDL_WINDOW_OPENGL;
 #else
 	#error Not implemented
 #endif
 
     title = title ? title : "";
 
-	window->window = SDL_CreateWindow(title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, flags);
+	window->window = SDL_CreateWindow((const char*)title, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, width, height, flags);
+
+	if (window->window == nullptr)
+	{
+		printf("SDL_CreateWindow failed: %s\n", SDL_GetError());
+        fflush(stdout);
+        return false;
+	}
+
     window->windowId = SDL_GetWindowID(window->window);
 
-	platform->windows.push_back(window);
+#if defined(__EMSCRIPTEN__)
+    MGP_Web_OnWindowCreated(window);
+#endif
 
-	return window;
+#if defined(MG_OPENGL)
+    if (windowCreateInfo != nullptr)
+    {
+        window->windowCreateInfo = *windowCreateInfo;
+        window->hasWindowCreateInfo = true;
+    }
+#endif
+
+    return true;
+}
+
+MGP_Window* MGP_Window_Create(
+    MGP_Platform* platform,
+    mgint& width,
+    mgint& height,
+    const char* title,
+    MGP_WindowCreateInfo* windowCreateInfo)
+{
+    assert(platform != nullptr);
+    assert(width > 0);
+    assert(height > 0);
+
+    auto window = new MGP_Window();
+    window->platform = platform;
+
+    platform->windows.push_back(window);
+
+#if defined(MG_VULKAN) || defined(MG_DIRECTX12)
+    if (!MGP_Window_CreateNativeWindowInternal(window, width, height, title, windowCreateInfo))
+    {
+        mg_remove(platform->windows, window);
+        delete window;
+        return nullptr;
+    }
+#endif
+
+    return window;
+}
+
+mgbyte MGP_Window_CreateNativeWindow(
+    MGP_Window* window,
+    mgint& width,
+    mgint& height,
+    const char* title,
+    MGP_WindowCreateInfo* windowCreateInfo)
+{
+    assert(window != nullptr);
+    return MGP_Window_CreateNativeWindowInternal(window, width, height, title, windowCreateInfo);
+}
+
+mgbyte MGP_Window_BeginRecreateNativeWindow(
+    MGP_Window* window,
+    mgint& width,
+    mgint& height,
+    const char* title,
+    MGP_WindowCreateInfo* windowCreateInfo)
+{
+    assert(window != nullptr);
+    assert(window->window != nullptr);
+    assert(width > 0);
+    assert(height > 0);
+
+    if (window->retiredWindow != nullptr)
+        return false;
+
+    // On Windows we need to keep the old SDL window around until the new GL
+    // context has been created with the replacement window.
+    SDL_Window* retiredWindow = window->window;
+    Uint32 retiredWindowId = window->windowId;
+
+    window->window = nullptr;
+    window->windowId = 0;
+
+    if (!MGP_Window_CreateNativeWindowInternal(window, width, height, title, windowCreateInfo))
+    {
+        window->window = retiredWindow;
+        window->windowId = retiredWindowId;
+        return false;
+    }
+
+    window->retiredWindow = retiredWindow;
+    return true;
+}
+
+mgbyte MGP_Window_RecreateForGraphicsRetry(MGP_Window* window)
+{
+#if defined(MG_OPENGL)
+    assert(window != nullptr);
+    assert(window->window != nullptr);
+
+    if (!window->hasWindowCreateInfo || (window->contextMajorVersion == 3 && window->contextMinorVersion == 1))
+        return false;
+
+    mgint previousMajorVersion = window->contextMajorVersion;
+    mgint previousMinorVersion = window->contextMinorVersion;
+    window->contextMajorVersion = 3;
+    window->contextMinorVersion = 1;
+
+    mgint width = 0;
+    mgint height = 0;
+    SDL_GetWindowSize(window->window, &width, &height);
+    MGP_WindowCreateInfo windowCreateInfo = window->windowCreateInfo;
+
+    if (!MGP_Window_BeginRecreateNativeWindow(window, width, height, SDL_GetWindowTitle(window->window), &windowCreateInfo))
+    {
+        window->contextMajorVersion = previousMajorVersion;
+        window->contextMinorVersion = previousMinorVersion;
+        return false;
+    }
+
+    return true;
+#else
+    (void)window;
+    return false;
+#endif
+}
+
+void MGP_Window_FinalizeRecreateNativeWindow(MGP_Window* window)
+{
+    assert(window != nullptr);
+
+    if (window->retiredWindow == nullptr)
+        return;
+
+    // The new GL context is current, so we can get rid of the old SDL window now.
+    SDL_DestroyWindow(window->retiredWindow);
+    window->retiredWindow = nullptr;
 }
 
 void MGP_Window_Destroy(MGP_Window* window)
@@ -699,11 +1203,47 @@ void MGP_Window_Destroy(MGP_Window* window)
 	assert(window != nullptr);
 	assert(window->platform != nullptr);
 
-	assert(window->window != nullptr);
-	SDL_DestroyWindow(window->window);
+#if defined(__EMSCRIPTEN__)
+    MGP_Web_OnWindowDestroyed(window);
+#endif
+
+	if(window->window != nullptr)
+	    SDL_DestroyWindow(window->window);
+
+    if (window->retiredWindow != nullptr)
+        SDL_DestroyWindow(window->retiredWindow);
 
 	mg_remove(window->platform->windows, window);
 	delete window;
+}
+
+void MGP_Window_DestroyNativeWindow(MGP_Window* window)
+{
+    assert(window != nullptr);
+
+    if (window->window == nullptr)
+        return;
+
+#if defined(MG_OPENGL)
+    // Make sure the GL context is no longer current on this window before
+    // destroying it or WGL could keep a dead window/pixel-format binding alive.
+    if (SDL_GL_GetCurrentWindow() == window->window)
+        SDL_GL_MakeCurrent(nullptr, nullptr);
+#endif
+
+#if defined(__EMSCRIPTEN__)
+    MGP_Web_OnNativeWindowDestroyed(window);
+#endif
+
+    SDL_DestroyWindow(window->window);
+    window->window = nullptr;
+    window->windowId = 0;
+
+    if (window->retiredWindow != nullptr)
+    {
+        SDL_DestroyWindow(window->retiredWindow);
+        window->retiredWindow = nullptr;
+    }
 }
 
 void MGP_Window_SetIconBitmap(MGP_Window* window, mgbyte* icon, mgint length)
@@ -719,32 +1259,39 @@ void MGP_Window_SetIconBitmap(MGP_Window* window, mgbyte* icon, mgint length)
 void* MGP_Window_GetNativeHandle(MGP_Window* window)
 {
 	assert(window != nullptr);
-	assert(window->window != nullptr);
 	return window->window;
 }
 
-mgbool MGP_Window_GetAllowUserResizing(MGP_Window* window)
+mgbyte MGP_Window_GetAllowUserResizing(MGP_Window* window)
 {
 	assert(window != nullptr);
 	assert(window->window != nullptr);
 
+#if defined(__EMSCRIPTEN__)
+    return window->allowUserResizing;
+#else
 	auto flags = SDL_GetWindowFlags(window->window);
 
 	if ((flags & SDL_WINDOW_RESIZABLE) != 0)
 		return true;
 
 	return false;
+#endif
 }
 
-void MGP_Window_SetAllowUserResizing(MGP_Window* window, mgbool allow)
+void MGP_Window_SetAllowUserResizing(MGP_Window* window, mgbyte allow)
 {
 	assert(window != nullptr);
 	assert(window->window != nullptr);
 
+#if defined(__EMSCRIPTEN__)
+    window->allowUserResizing = allow;
+#else
 	SDL_SetWindowResizable(window->window, allow ? SDL_TRUE : SDL_FALSE);
+#endif
 }
 
-mgbool MGP_Window_GetIsBoderless(MGP_Window* window)
+mgbyte MGP_Window_GetIsBorderless(MGP_Window* window)
 {
 	assert(window != nullptr);
 
@@ -756,11 +1303,23 @@ mgbool MGP_Window_GetIsBoderless(MGP_Window* window)
 	return false;
 }
 
-void MGP_Window_SetIsBoderless(MGP_Window* window, mgbool borderless)
+void MGP_Window_SetIsBorderless(MGP_Window* window, mgbyte borderless)
 {
 	assert(window != nullptr);
 
 	SDL_SetWindowBordered(window->window, borderless ? SDL_FALSE : SDL_TRUE);
+}
+
+mgbyte MGP_Window_GetIsFullscreen(MGP_Window* window)
+{
+    assert(window != nullptr);
+
+#if defined(__EMSCRIPTEN__)
+    return MGP_Web_GetBrowserFullscreen(window);
+#else
+    Uint32 flags = SDL_GetWindowFlags(window->window);
+    return (flags & SDL_WINDOW_FULLSCREEN) != 0 ? 1 : 0;
+#endif
 }
 
 void MGP_Window_SetTitle(MGP_Window* window, const char* title)
@@ -771,7 +1330,7 @@ void MGP_Window_SetTitle(MGP_Window* window, const char* title)
     SDL_SetWindowTitle(window->window, title);
 }
 
-void MGP_Window_Show(MGP_Window* window, mgbool show)
+void MGP_Window_Show(MGP_Window* window, mgbyte show)
 {
 	assert(window != nullptr);
 
@@ -796,21 +1355,48 @@ void MGP_Window_SetPosition(MGP_Window* window, mgint x, mgint y)
 void MGP_Window_SetClientSize(MGP_Window* window, mgint width, mgint height)
 {
     assert(window != nullptr);
-    SDL_SetWindowSize(window->window, width, height);
+
+    // Resizing with SDL depends on the fullscreen mode.
+    // If we're in exclusive-fullscreen, SDL_SetWindowDisplayMode()
+    // is needed to be called with the closest requested size.
+    // If windowed-fullscreen or just windowed, only
+    // SDL_SetWindowSize() is needed.
+
+    auto flags = SDL_GetWindowFlags(window->window);
+
+    if ((flags & SDL_WINDOW_FULLSCREEN) != 0)
+    {
+        SDL_DisplayMode closest{ 0, 0, 0, 0, nullptr };
+        const SDL_DisplayMode desired{ 0, width, height, 60, nullptr };
+        if (SDL_GetClosestDisplayMode(0, &desired, &closest))
+        {
+            SDL_SetWindowDisplayMode(window->window, &closest);
+            // We need to call SDL_SetWindowSize() as well otherwise
+            // SDL won't send resize proper resize events to our
+            // event queue for the Viewport to update properly.
+            SDL_SetWindowSize(window->window, closest.w, closest.h);
+        }
+    }
+    else
+        SDL_SetWindowSize(window->window, width, height);
 }
 
 void MGP_Window_SetCursor(MGP_Window* window, MGP_Cursor* cursor)
 {
     assert(window != nullptr);
     assert(cursor != nullptr);
-    
+
     SDL_SetCursor(cursor->cursor);
 }
 
-void MGP_Window_EnterFullScreen(MGP_Window* window, mgbool useHardwareModeSwitch)
+void MGP_Window_EnterFullScreen(MGP_Window* window, mgbyte useHardwareModeSwitch)
 {
     assert(window != nullptr);
 
+#if defined(__EMSCRIPTEN__)
+    (void)useHardwareModeSwitch;
+    MGP_Web_RequestBrowserFullscreen(window, 1);
+#else
     Uint32 flags;
     if (useHardwareModeSwitch)
         flags = SDL_WINDOW_FULLSCREEN;
@@ -818,28 +1404,42 @@ void MGP_Window_EnterFullScreen(MGP_Window* window, mgbool useHardwareModeSwitch
         flags = SDL_WINDOW_FULLSCREEN_DESKTOP;
 
     SDL_SetWindowFullscreen(window->window, flags);
+#endif
 }
 
 void MGP_Window_ExitFullScreen(MGP_Window* window)
 {
     assert(window != nullptr);
+
+#if defined(__EMSCRIPTEN__)
+    MGP_Web_RequestBrowserFullscreen(window, 0);
+#else
     SDL_SetWindowFullscreen(window->window, 0);
+#endif
 }
 
-mgint MGP_Window_ShowMessageBox(MGP_Window* window, const char* title, const char* description, const char** buttons, mgint count)
+mgint MGP_Window_ShowMessageBox(MGP_Window* window, const char* title, const char* description, const char* buttons, mgint count)
 {
     SDL_MessageBoxData data;
-    data.window = window->window;
-    data.title = title;
-    data.message = description;
+    data.window = (window != nullptr ? window->window : nullptr);
+    data.title = (const char*)title;
+    data.message = (const char*)description;
     data.colorScheme = nullptr;
     data.flags = SDL_MESSAGEBOX_BUTTONS_LEFT_TO_RIGHT;
+#ifndef _WIN32
+    // Convention is to reverse buttons display order on non-Windows systems.
+    data.flags = SDL_MESSAGEBOX_BUTTONS_RIGHT_TO_LEFT;
+#endif
 
     auto bdata = new SDL_MessageBoxButtonData[count];
+    const char* p = buttons;
     for (int i = 0; i < count; i++)
     {
         bdata[i].buttonid = i;
-        bdata[i].text = buttons[i];
+        bdata[i].text = p;
+        // Since we have double null-terminated strings,
+        // we can safely assume the next button text starts after the current one.
+        p += strlen(p) + 1;
         bdata[i].flags = 0;
     }
 
@@ -857,15 +1457,26 @@ mgint MGP_Window_ShowMessageBox(MGP_Window* window, const char* title, const cha
     return -1;
 }
 
-void MGP_Mouse_SetVisible(MGP_Platform* platform, mgbool visible)
+void MGP_Mouse_SetVisible(MGP_Platform* platform, mgbyte visible)
 {
     assert(platform != nullptr);
     SDL_ShowCursor(visible ? SDL_ENABLE : SDL_DISABLE);
+
+#if defined(__EMSCRIPTEN__)
+    if (MGP_Web_IsPointerLockEnabled() != 0)
+    {
+        // Browsers cannot move the physical cursor. Relative mode acquires Pointer Lock
+        // from the next canvas click so hidden-cursor center-warp cameras retain
+        // unbounded movement without making every logical warp a capture request.
+        SDL_SetRelativeMouseMode(visible ? SDL_FALSE : SDL_TRUE);
+    }
+#endif
 }
 
 void MGP_Mouse_WarpPosition(MGP_Window* window, mgint x, mgint y)
 {
     assert(window != nullptr);
+
     SDL_WarpMouseInWindow(window->window, x, y);
 }
 
@@ -970,7 +1581,7 @@ void MGP_GamePad_GetCaps(MGP_Platform* platform, mgint identifer, MGP_Controller
     caps->InputFlags |= HasSDLAxis(controller, SDL_CONTROLLER_AXIS_RIGHTY);
 }
 
-mgbool MGP_GamePad_SetVibration(MGP_Platform* platform, mgint identifer, mgfloat leftMotor, mgfloat rightMotor, mgfloat leftTrigger, mgfloat rightTrigger)
+mgbyte MGP_GamePad_SetVibration(MGP_Platform* platform, mgint identifer, mgfloat leftMotor, mgfloat rightMotor, mgfloat leftTrigger, mgfloat rightTrigger)
 {
     assert(platform);
 
@@ -978,7 +1589,6 @@ mgbool MGP_GamePad_SetVibration(MGP_Platform* platform, mgint identifer, mgfloat
     if (pair == platform->controllers.end())
         return false;
 
-    auto supported = SDL_GameControllerRumble(pair->second, (UINT16)(leftMotor * 0xFFFF), (UINT16)(rightMotor * 0xFFFF), INT_MAX);
+    auto supported = SDL_GameControllerRumble(pair->second, (mgushort)(leftMotor * 0xFFFF), (mgushort)(rightMotor * 0xFFFF), INT_MAX);
     return supported == 0;
 }
-

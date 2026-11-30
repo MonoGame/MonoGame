@@ -9,7 +9,7 @@ namespace Microsoft.Xna.Framework
     /// <summary>
     /// Contains commonly used precalculated values and mathematical operations.
     /// </summary>
-    public static class MathHelper
+    public static partial class MathHelper
     {
     	/// <summary>
         /// Represents the mathematical constant e(2.71828175).
@@ -87,7 +87,7 @@ namespace Microsoft.Xna.Framework
                 (3.0 * value2 - value1 - 3.0 * value3 + value4) * amountCubed));
         }
 
- 	/// <summary>
+ 	    /// <summary>
         /// Restricts a value to be within a specified range.
         /// </summary>
         /// <param name="value">The value to clamp.</param>

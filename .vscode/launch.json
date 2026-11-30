@@ -16,6 +16,20 @@
             "stopAtEntry": false
         },
         {
+            "name": "Build",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build-build",
+            "program": "${workspaceFolder}/build/bin/Debug/net8.0/Build",
+            "cwd": "${workspaceFolder}/build",
+            "console": "internalConsole",
+            "stopAtEntry": false,
+            "args": [
+                "--target",
+                "Build Native"
+            ]
+        },
+        {
             "name": "MGCB Editor (Mac)",
             "type": "coreclr",
             "request": "launch",
@@ -36,10 +50,24 @@
             "stopAtEntry": false
         },
         {
+            "name": "MGFX",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "Build: mgcb",
+            "program": "${workspaceFolder}/Artifacts/MonoGame.Content.Builder/Debug/mgfxc",
+            "args": [
+                "${workspaceFolder}/Artifacts/Tests/DesktopGL/Debug/Assets/Effects/Grayscale.fx",
+                "{workspaceFolder}/Artifacts/Tests/DesktopGL/Debug/Assets/Effects/Grayscale.mgfxo",
+                "/Profile:DirectX_11"
+            ],
+            "console": "internalConsole",
+            "stopAtEntry": false
+        },
+        {
             "name": "Attach to Process",
             "type": "coreclr",
             "request": "attach",
-            "processId": "${input.processid}",
+            "processId": "${command:pickProcess}",
         },
         {
             "name": "MonoGame.Tests",
@@ -55,12 +83,4 @@
             "stopAtEntry": false
         }
     ],
-    "inputs": [
-        {
-            "id": "processid",
-            "type": "promptString",
-            "default": "0",
-            "description": "Enter Process Id of process to attach to."
-        }
-    ]
 }

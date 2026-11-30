@@ -1,4 +1,4 @@
-// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) MonoGame Foundation, Inc
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
@@ -15,6 +15,8 @@ static partial class GamePad
     static int MaxSupported = MGP.GamePad_GetMaxSupported();
 
     static internal unsafe MGP_Platform* Handle;
+
+    internal const float DefaultTriggerThreshold = 30f / 255f;
 
     class State
     {
@@ -142,9 +144,14 @@ static partial class GamePad
 
     private static float FromAxisValue(short axis)
     {
-        if (axis < 0)
-            return axis / 32768f;
+        // The native implementation returns -32767 to 32767 range
+        // (-32768 is excluded to avoid overflows from max 16bit range conversions)
         return axis / 32767f;
+    }
+
+    internal static Buttons UpdateTriggerButton(Buttons buttons, float triggerValue, Buttons triggerButton, float threshold = DefaultTriggerThreshold)
+    {
+        return (triggerValue >= threshold) ? (buttons | triggerButton) : (buttons & ~triggerButton);
     }
 
     internal static void ChangeState(int identifier, ulong timestamp, ControllerInput input, short value)
@@ -172,9 +179,11 @@ static partial class GamePad
                     break;
                 case ControllerInput.LeftTrigger:
                     state.TriggerL = FromAxisValue(value);
+                    state.Buttons = UpdateTriggerButton(state.Buttons, state.TriggerL, Buttons.LeftTrigger);
                     break;
                 case ControllerInput.RightTrigger:
                     state.TriggerR = FromAxisValue(value);
+                    state.Buttons = UpdateTriggerButton(state.Buttons, state.TriggerR, Buttons.RightTrigger);
                     break;
             }
         }
@@ -223,6 +232,6 @@ static partial class GamePad
         if (!_stateByIndex.TryGetValue(index, out var state))
             return false;
 
-        return MGP.GamePad_SetVibration(Handle, state.Identifier, leftMotor, rightMotor, leftTrigger, rightTrigger);
+        return MGP.GamePad_SetVibration(Handle, state.Identifier, leftMotor, rightMotor, leftTrigger, rightTrigger) == 0 ? false : true;
     }
 }

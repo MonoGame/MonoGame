@@ -27,9 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\MonoGame.Framework\MonoGame.Framework.DesktopGL.csproj" />
-    <ProjectReference Include="..\..\MonoGame.Framework.Content.Pipeline\MonoGame.Framework.Content.Pipeline.csproj">
-      <AdditionalProperties>DisableMonoGameToolAssets=False</AdditionalProperties>
-    </ProjectReference>
+    <ProjectReference Include="..\..\MonoGame.Framework.Content.Pipeline\MonoGame.Framework.Content.Pipeline.csproj" />
     <ProjectReference Include="..\..\Tools\MonoGame.Content.Builder\MonoGame.Content.Builder.csproj" />
     <ProjectReference Include="..\..\Tools\MonoGame.Effect.Compiler\MonoGame.Effect.Compiler.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
@@ -598,6 +596,12 @@
     </Content>
     <Content Update="..\..\Tests\Assets\Models\Dude\dude_2011.fbx">
       <Link>Assets\Models\Dude\dude_2011.fbx</Link>
+    </Content>
+    <Content Update="..\..\Tests\Assets\Models\Wood_Calf_R.FBX">
+      <Link>Assets\Models\Wood_Calf_R.FBX</Link>
+    </Content>
+    <Content Update="..\..\Tests\Assets\Models\spaceship.fbx">
+      <Link>Assets\Models\spaceship.fbx</Link>
     </Content>
     <Content Update="..\..\Tests\Assets\Models\Dude\upBodyC.tga">
       <Link>Assets\Models\Dude\upBodyC.tga</Link>

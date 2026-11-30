@@ -12,12 +12,26 @@
     <AppendTargetFrameworkToOutputPath>False</AppendTargetFrameworkToOutputPath>
     <AssemblyName>mgfxc</AssemblyName>
     <UseAppHost>true</UseAppHost>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- NU5100 - NuGet warns if we copy assemblies but don't reference them. -->
+    <!-- NU5118 - NuGet warns if we duplicate include executable. -->
+    <!-- NETSDK1206 - Disable nuget rid complaining. -->
+    <NoWarn>NU5100;NU5118;NETSDK1206</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\..\ThirdParty\Dependencies\MojoShader\Windows\libmojoshader_64.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+    <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\ExternalTool.cs" />
+    <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\LoadedTypeCollection.cs">
+      <Link>LoadedTypeCollection.cs</Link>
+    </Compile>
+    <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\TargetPlatform.cs">
+      <Link>TargetPlatform.cs</Link>
+    </Compile>
   </ItemGroup>
 
   <ItemGroup>
@@ -27,14 +41,15 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SharpDX" Version="4.0.1" />
-    <PackageReference Include="SharpDX.D3DCompiler" Version="4.0.1" />
+    <PackageReference Include="MonoGame.Library.MojoShader" Version="1.0.0.7" />
+    <PackageReference Include="MonoGame.Tool.Dxc" Version="1.9.2607.1" />
+    <PackageReference Include="SharpDX" Version="4.2.0" />
+    <PackageReference Include="SharpDX.D3DCompiler" Version="4.2.0" />
   </ItemGroup>
+  
+  <Import Project="..\..\external\CppNet\CppNet.targets" />
 
-  <ItemGroup>
-    <Reference Include="..\..\ThirdParty\Dependencies\CppNet\CppNet.dll" />
-  </ItemGroup>
-
+  <Import Project="..\..\Switch2\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\Switch2\MonoGame.Effect.Compiler.targets')" />
   <Import Project="..\..\Switch\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\Switch\MonoGame.Effect.Compiler.targets')" />
   <Import Project="..\..\XBoxOne\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\XBoxOne\MonoGame.Effect.Compiler.targets')" />
   <Import Project="..\..\PlayStation4\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\PlayStation4\MonoGame.Effect.Compiler.targets')" />

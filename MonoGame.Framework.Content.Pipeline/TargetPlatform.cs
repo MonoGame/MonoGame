@@ -2,7 +2,6 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
-using System;
 using System.ComponentModel;
 using System.Globalization;
 
@@ -45,6 +44,12 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
         DesktopGL,
 
         /// <summary>
+        /// Browser WebGL2 deployments.
+        /// (MonoGame)
+        /// </summary>
+        WebGL2,
+
+        /// <summary>
         /// Apple Mac OSX-based devices (iMac, MacBook, MacBook Air, etc)
         /// (MonoGame)
         /// </summary>
@@ -83,44 +88,39 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
         Switch,
 
         /// <summary>
-        /// WebAssembly and Bridge.NET
-        /// </summary>
-        Web,
-
-        /// <summary>
         /// All desktop versions using Vulkan.
         /// </summary>
         DesktopVK,
 
         /// <summary>
-        /// Windows GDK
+        /// Windows using DirectX 12
         /// </summary>
-        WindowsGDK,
+        WindowsDX12,
 
         /// <summary>
-        /// Xbox Series
+        /// Xbox Series S|X
         /// </summary>
-        XboxSeries
-    }
+        XboxSeries,
 
+        /// <summary>
+        /// Nintendo Switch 2
+        /// </summary>
+        Switch2,
+    }
 
     /// <summary>
     /// Deserialize legacy Platforms from .MGCB files.
     /// </summary>
-    internal class TargetPlatformTypeConverter : EnumConverter
+    internal class TargetPlatformTypeConverter(Type type) : EnumConverter(type)
     {
-        public TargetPlatformTypeConverter(Type type) : base(type)
+        public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value)
         {
-        }
-
-        public override object ConvertFrom(ITypeDescriptorContext context, CultureInfo culture, object value)
-        {   
             try
             {
                 return base.ConvertFrom(context, culture, value);
             }
             catch (FormatException)
-            { 
+            {
                 // convert legacy Platforms
                 if (value.Equals("Linux") || value.Equals("WindowsGL"))
                     return TargetPlatform.DesktopGL;

@@ -1,14 +1,17 @@
-// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) MonoGame Foundation, Inc
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
 using System;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using Microsoft.Xna.Framework.Input.Touch;
+using MonoGame.Framework.Devices.Sensors;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using MonoGame.Interop;
 using System.Threading;
+using Microsoft.Xna.Framework.Input.Touch;
 
 namespace Microsoft.Xna.Framework;
 
@@ -31,7 +34,12 @@ class NativeGamePlatform : GamePlatform
 
     public unsafe NativeGamePlatform(Game game) : base(game)
     {
-        Handle = MGP.Platform_Create(out GameRunBehavior behavior);
+        GameRunBehavior behavior;
+        Handle = MGP.Platform_Create(out behavior);
+        if (Handle == null)
+        {
+            throw new NoSuitableGraphicsDeviceException("Failed to initialize SDL platform!");
+        }
 
         DefaultRunBehavior = behavior;
 
@@ -42,6 +50,7 @@ class NativeGamePlatform : GamePlatform
         Mouse.WindowHandle = _window.Handle;
         MessageBox._window = _window._handle;
         GamePad.Handle = Handle;
+        OnIsMouseVisibleChanged();
     }
 
     internal static unsafe MGG_GraphicsSystem* GraphicsSystem
@@ -49,7 +58,13 @@ class NativeGamePlatform : GamePlatform
         get
         {
             if (_system == null)
+            {
                 _system = MGG.GraphicsSystem_Create();
+                if (_system == null)
+                {
+                    throw new NoSuitableGraphicsDeviceException("Failed to initialize graphics system!");
+                }
+            }
 
             return _system;
         }
@@ -59,6 +74,12 @@ class NativeGamePlatform : GamePlatform
 
     public override unsafe void Exit()
     {
+        if (DefaultRunBehavior == GameRunBehavior.Asynchronous)
+        {
+            RaiseAsyncRunLoopEnded();
+            return;
+        }
+
         Interlocked.Increment(ref _isExiting);
     }
 
@@ -83,12 +104,13 @@ class NativeGamePlatform : GamePlatform
 
     private unsafe void PollEvents()
     {
-        while (MGP.Platform_PollEvent(Handle, out MGP_Event event_))
+        MGP_Event event_;
+        while (MGP.Platform_PollEvent(Handle, out event_) != 0)
         {
             switch (event_.Type)
             {
                 case EventType.Quit:
-                    _isExiting++;
+                    Game.Exit();
                     break;
 
                 case EventType.WindowGainedFocus:
@@ -96,6 +118,8 @@ class NativeGamePlatform : GamePlatform
                     break;
 
                 case EventType.WindowLostFocus:
+                    Keyboard.Keys.Clear();
+                    Window.TouchPanelState.ReleaseAllTouches();
                     IsActive = false;
                     break;
 
@@ -107,11 +131,19 @@ class NativeGamePlatform : GamePlatform
                     break;
                 }
 
+                case EventType.WindowFullscreenChanged:
+                {
+                    NativeGameWindow? window = NativeGameWindow.FromHandle(event_.Window.Window);
+                    if (window != null)
+                        window.FullscreenChanged(event_.Window.Data1 != 0);
+                    break;
+                }
+
                 case EventType.WindowClose:
                 { 
                     var window = NativeGameWindow.FromHandle(event_.Window.Window);
                     if (Window == window)
-                        _isExiting++;
+                        Game.Exit();
                     break;
                 }
 
@@ -128,7 +160,9 @@ class NativeGamePlatform : GamePlatform
                     { 
                         window.OnKeyDown(new InputKeyEventArgs(key));
 
-                        if (window.IsTextInputHandled && char.IsControl(character))
+                        if (event_.Key.Character != 0
+                            && window.IsTextInputHandled
+                            && char.IsControl(character))
                             window.OnTextInput(new TextInputEventArgs(character, key));
                     }
 
@@ -167,6 +201,15 @@ class NativeGamePlatform : GamePlatform
                     {
                         window.MouseState.X = event_.MouseMove.X;
                         window.MouseState.Y = event_.MouseMove.Y;
+
+                        if (window.MouseState.LeftButton == ButtonState.Pressed)
+                        {
+                            window.TouchPanelState.AddEvent(
+                                0,
+                                TouchLocationState.Moved,
+                                new Vector2(event_.MouseMove.X, event_.MouseMove.Y),
+                                true);
+                        }
                     }
                     break;
                 }
@@ -176,8 +219,8 @@ class NativeGamePlatform : GamePlatform
                     var window = NativeGameWindow.FromHandle(event_.MouseWheel.Window);
                     if (window != null)
                     {
-                        window.MouseState.ScrollWheelValue = event_.MouseWheel.Scroll;
-                        window.MouseState.HorizontalScrollWheelValue = event_.MouseWheel.ScrollH;
+                        window.MouseState.ScrollWheelValue += event_.MouseWheel.Scroll;
+                        window.MouseState.HorizontalScrollWheelValue += event_.MouseWheel.ScrollH;
                     }
                     break;
                 }
@@ -190,10 +233,21 @@ class NativeGamePlatform : GamePlatform
                     {
                         var state = event_.Type == EventType.MouseButtonDown ? ButtonState.Pressed : ButtonState.Released;
 
+                        window.MouseState.X = event_.MouseButton.X;
+                        window.MouseState.Y = event_.MouseButton.Y;
+
                         switch (event_.MouseButton.Button)
                         {
                             case MouseButton.Left:
                                 window.MouseState.LeftButton = state;
+                                TouchLocationState touchState = state == ButtonState.Pressed
+                                                                ? TouchLocationState.Pressed
+                                                                : TouchLocationState.Released;
+                                window.TouchPanelState.AddEvent(
+                                    0,
+                                    touchState,
+                                    new Vector2(event_.MouseButton.X, event_.MouseButton.Y),
+                                    true);
                                 break;
                             case MouseButton.Right:
                                 window.MouseState.RightButton = state;
@@ -208,6 +262,29 @@ class NativeGamePlatform : GamePlatform
                                 window.MouseState.XButton2 = state;
                                 break;
                          }
+                    }
+                    break;
+                }
+
+                case EventType.TouchPressed:
+                case EventType.TouchMoved:
+                case EventType.TouchReleased:
+                {
+                    NativeGameWindow? window = NativeGameWindow.FromHandle(event_.Touch.Window);
+                    if (window != null)
+                    {
+                        TouchLocationState state = event_.Type switch
+                        {
+                            EventType.TouchPressed => TouchLocationState.Pressed,
+                            EventType.TouchMoved => TouchLocationState.Moved,
+                            EventType.TouchReleased => TouchLocationState.Released,
+                            _ => throw new InvalidOperationException()
+                        };
+
+                        window.TouchPanelState.AddEvent(
+                            event_.Touch.Id,
+                            state,
+                            new Vector2(event_.Touch.X, event_.Touch.Y));
                     }
                     break;
                 }
@@ -269,6 +346,7 @@ class NativeGamePlatform : GamePlatform
 
     public override unsafe void StartRunLoop()
     {
+        _window.Show(true);
         MGP.Platform_StartRunLoop(Handle);
     }
 
@@ -290,17 +368,23 @@ class NativeGamePlatform : GamePlatform
 
     public override unsafe bool BeforeRun()
     {        
-        return MGP.Platform_BeforeRun(Handle);
+        return MGP.Platform_BeforeRun(Handle) == 0 ? false : true;
     }
 
     public override unsafe bool BeforeUpdate(GameTime gameTime)
     {
-        return MGP.Platform_BeforeUpdate(Handle);
+        if (DefaultRunBehavior == GameRunBehavior.Asynchronous)
+            PollEvents();
+
+        Accelerometer.PlatformUpdate();
+        KeyboardInput.PlatformUpdate();
+
+        return MGP.Platform_BeforeUpdate(Handle) == 0 ? false : true;
     }
 
     public override unsafe bool BeforeDraw(GameTime gameTime)
     {
-        return MGP.Platform_BeforeDraw(Handle);
+        return MGP.Platform_BeforeDraw(Handle) == 0 ? false : true;
     }
 
     public override unsafe void EnterFullScreen()
@@ -326,16 +410,23 @@ class NativeGamePlatform : GamePlatform
 
     protected override unsafe void OnIsMouseVisibleChanged()
     {
-        MGP.Mouse_SetVisible(Handle, Game.IsMouseVisible);
+        MGP.Mouse_SetVisible(Handle, (byte)(IsMouseVisible ? 1 : 0));
     }
 
     protected unsafe override void Dispose(bool disposing)
     {
+        KeyboardInput.PlatformDispose();
         if (_window != null)
         {
             _window.Destroy();
             _window = null;
             Window = null;
+        }
+        
+        if (_system != null)
+        {
+            MGG.GraphicsSystem_Destroy(_system);
+            _system = null;
         }
 
         if (Handle != null)
