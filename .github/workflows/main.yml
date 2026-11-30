@@ -8,6 +8,7 @@ concurrency:
 
 env:
   DotnetVersion: 9.0.314
+  DotnetPackagesVersion: 10.0.404
   XCodeVersion: 26.3
   
 jobs:
@@ -57,9 +58,7 @@ jobs:
       - name: Setup .NET Core SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            ${{ env.DotnetVersion }}
-            10.0.x
+          dotnet-version: '${{ env.DotnetVersion }}'
           global-json-file: "./global.json"
           
       - name: Setup Android Dependencies
@@ -216,13 +215,6 @@ jobs:
           CI: true
         working-directory: Artifacts/Tests/WindowsDX12/Release
 
-      - name: Test generated Nuget packages
-        if: runner.os != 'Linux'
-        run: dotnet run --project build/Build.csproj -- --target=TestNuGet --framework net9.0
-        env:
-          ACTIONS_RUNTIME_TOKEN: ${{ env.ACTIONS_RUNTIME_TOKEN }}
-          ACTIONS_RUNTIME_URL: "${{ env.ACTIONS_RUNTIME_URL }}"           
-
       - name: Expose GitHub Runtime
         uses: crazy-max/ghaction-github-runtime@v3
 
@@ -264,9 +256,72 @@ jobs:
             ACTIONS_RUNTIME_TOKEN: ${{ env.ACTIONS_RUNTIME_TOKEN }}
             ACTIONS_RUNTIME_URL: "${{ env.ACTIONS_RUNTIME_URL }}"
 
+  test-nuget:
+    name: test-nuget-${{ matrix.os }}
+    needs: [ build ]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: windows-2022
+            platform: windows
+            workloads: android wasm-tools
+          - os: macos-26
+            platform: macos
+            workloads: ios wasm-tools
+      fail-fast: false
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Generate global.json
+        run: |
+          echo '{ "sdk": { "version": "${{ env.DotnetPackagesVersion }}" } }' > global.json
+
+      - name: Setup .NET Core SDK
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '${{ env.DotnetPackagesVersion }}'
+          global-json-file: "./global.json"
+
+      - name: Setup Android Dependencies
+        if: runner.os == 'Windows'
+        uses: monogame/monogame-actions/install-android-dependencies@v1
+
+      - name: Setup Java
+        if: runner.os == 'Windows'
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'microsoft'
+          java-version: '17'
+
+      - name: Setup DotNet workloads
+        run: dotnet workload install ${{ matrix.workloads }} --version ${{ env.DotnetPackagesVersion }}
+
+      - name: Pin xcode version
+        uses: maxim-lobanov/setup-xcode@v1
+        if: runner.os == 'macos'
+        with:
+          xcode-version: '${{ env.XCodeVersion }}'
+
+      - name: Install Fonts
+        uses: monogame/monogame-actions/install-fonts@v1
+
+      - name: Download nuget-${{ matrix.platform }}
+        uses: actions/download-artifact@v8
+        with:
+          pattern: nuget-${{ matrix.platform }}.*
+          path: Artifacts/NuGet
+          merge-multiple: true
+
+      - name: Test generated Nuget packages
+        run: dotnet run --project build/Build.csproj -- --target=TestNuGet
+
   package-binaries:
     name: PackageBinaries
-    needs: [ build, pack-native-runtime, tests ]
+    needs: [ build, pack-native-runtime, tests, test-nuget ]
     runs-on: ubuntu-latest
     permissions:
         packages: write
@@ -284,9 +339,7 @@ jobs:
         - name: Setup .NET Core SDK
           uses: actions/setup-dotnet@v6
           with:
-            dotnet-version: |
-              ${{ env.DotnetVersion }}
-              10.0.x
+            dotnet-version: '${{ env.DotnetVersion }}'
             global-json-file: "./global.json"
 
         - name: Expose GitHub Runtime
@@ -300,7 +353,7 @@ jobs:
 
   deploy:
     name: Deploy
-    needs: [ build, pack-native-runtime, tests ]
+    needs: [ build, pack-native-runtime, tests, test-nuget ]
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'push' }}
     permissions:
@@ -319,9 +372,7 @@ jobs:
         - name: Setup .NET Core SDK
           uses: actions/setup-dotnet@v6
           with:
-            dotnet-version: |
-              ${{ env.DotnetVersion }}
-              10.0.x
+            dotnet-version: '${{ env.DotnetVersion }}'
             global-json-file: "./global.json"
 
         - name: Expose GitHub Runtime
@@ -409,9 +460,7 @@ jobs:
       - name: Setup .NET Core SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: |
-            ${{ env.DotnetVersion }}
-            10.0.x
+          dotnet-version: '${{ env.DotnetVersion }}'
           global-json-file: "./global.json"
 
       - name: Update Homebrew
