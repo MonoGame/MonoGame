@@ -1070,5 +1070,38 @@ namespace MonoGame.Tests.Graphics
 #endif
         }
 #endif
+
+        [Test]
+        [Category("GraphicsSmoke")]
+        public void SpriteDrawsAndPresents()
+        {
+            Console.WriteLine("Adapter: " + gd.Adapter.Description);
+
+            var area = new Rectangle(0, 0, 16, 16);
+
+            using (var texture = new Texture2D(gd, 1, 1))
+            using (var rt = new RenderTarget2D(gd, area.Width, area.Height))
+            using (var sb = new SpriteBatch(gd))
+            {
+                texture.SetData(new[] { Color.White });
+
+                gd.SetRenderTarget(rt);
+                gd.Clear(Color.Black);
+                sb.Begin();
+                sb.Draw(texture, area, Color.Red);
+                sb.End();
+                gd.SetRenderTarget(null);
+
+                var pixels = new Color[area.Width * area.Height];
+                rt.GetData(pixels);
+                Assert.AreEqual(Color.Red, pixels[pixels.Length / 2 + area.Width / 2]);
+
+                gd.Clear(Color.CornflowerBlue);
+                sb.Begin();
+                sb.Draw(texture, area, Color.Red);
+                sb.End();
+                gd.Present();
+            }
+        }
     }
 }

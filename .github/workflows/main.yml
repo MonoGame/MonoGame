@@ -414,7 +414,7 @@ jobs:
         if: runner.environment == 'github-hosted' && runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libgl1
+          sudo apt-get install -y xvfb libgl1 mesa-vulkan-drivers
 
       - name: Check Vulkan
         if: runner.environment != 'github-hosted' && runner.os == 'macos'
@@ -451,7 +451,7 @@ jobs:
           path: tests-desktopgl
           
       - name: Download tests-windowsdx-${{ matrix.platform }}
-        if: runner.os == 'Windows' && runner.environment != 'github-hosted'
+        if: runner.os == 'Windows'
         uses: actions/download-artifact@v8
         with:
           name: tests-windowsdx-${{ matrix.platform }}
@@ -492,8 +492,16 @@ jobs:
           CI: true
         working-directory: tests-desktopgl4
 
-      # Run the DirectX 11 tests in two steps: first the audio, then the rest.
+      # Run the DirectX 11 tests in several steps: first software graphics tests the audio, then the rest.
       # This is because the audio tests has some incompatibilities within the runner with ContentManagerTests.
+      - name: Run DirectX 11 Graphics Smoke Tests
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: dotnet MonoGame.Tests.dll --where="Category == GraphicsSmoke" --timeout=120000
+        timeout-minutes: 5
+        env:
+          CI: true
+        working-directory: tests-windowsdx
+
       - name: Run DirectX 11 Audio Tests
         if: runner.os == 'Windows' && runner.environment != 'github-hosted'
         run: dotnet test --filter Category=Audio MonoGame.Tests.dll
@@ -509,6 +517,15 @@ jobs:
         working-directory: tests-windowsdx
         
       # Run DirectX 12 tests in separate groups.
+
+      - name: Run DirectX 12 Graphics Smoke Tests
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: dotnet MonoGame.Tests.dll --where="Category == GraphicsSmoke" --timeout=120000
+        timeout-minutes: 5
+        env:
+          CI: true
+        working-directory: tests-windowsdx12
+
       - name: Run DirectX 12 Storage Tests
         if: runner.os == 'Windows'
         run: dotnet MonoGame.Tests.dll --where="Category == Storage" --timeout=300000
@@ -545,6 +562,14 @@ jobs:
         working-directory: tests-windowsdx12
 
       # Run Vulkan tests in separate groups.
+      - name: Run Vulkan Graphics Smoke Tests
+        if: ${{ !cancelled() && (runner.environment != 'github-hosted' || (runner.os == 'Linux' && runner.arch != 'ARM64')) }}
+        run: ${{matrix.prefix}} dotnet MonoGame.Tests.dll --where="Category == GraphicsSmoke" --timeout=120000
+        timeout-minutes: 5
+        env:
+          CI: true
+        working-directory: tests-desktopvk
+
       - name: Run Vulkan Audio Tests
         if: runner.environment != 'github-hosted'
         run: dotnet MonoGame.Tests.dll --where="Category == Audio || Category == Song" --timeout=300000 --labels=Before
@@ -575,11 +600,60 @@ jobs:
           CI: true
         working-directory: tests-desktopvk
 
+      # Run GL4 tests in separate groups.
+      - name: Run DesktopGL4 Graphics Smoke Tests
+        if: ${{ !cancelled() && runner.arch != 'ARM64' && (runner.environment != 'github-hosted' || runner.os != 'Windows') }}
+        run: ${{matrix.prefix}} dotnet MonoGame.Tests.dll --where="Category == GraphicsSmoke" --timeout=120000
+        timeout-minutes: 5
+        env:
+          CI: true
+        working-directory: tests-desktopgl4
+
+      - name: Run DesktopGL4 Audio Tests
+        if: ${{ !cancelled() && runner.environment != 'github-hosted' }}
+        run: dotnet MonoGame.Tests.dll --where="Category == Audio || Category == Song" --timeout=300000 --labels=Before
+        timeout-minutes: 15
+        env:
+          CI: true
+        working-directory: tests-desktopgl4
+
+      - name: Run DesktopGL4 Full GraphicsDevice Tests
+        if: ${{ !cancelled() && runner.environment != 'github-hosted' }}
+        run: dotnet MonoGame.Tests.dll --where="Category == GraphicsDevice" --timeout=300000 --labels=Before
+        timeout-minutes: 30
+        env:
+          CI: true
+        working-directory: tests-desktopgl4
+
+      - name: Run DesktopGL4 MemoryLifeCycle Tests
+        if: ${{ !cancelled() && runner.environment != 'github-hosted' }}
+        run: dotnet MonoGame.Tests.dll --where="Category == MemoryLifeCycle" --timeout=300000 --labels=Before
+        timeout-minutes: 15
+        env:
+          CI: true
+        working-directory: tests-desktopgl4
+
+      - name: Run DesktopGL4 All Tests Except Audio, GraphicsDevice, MemoryLifeCycle
+        if: ${{ !cancelled() && runner.environment != 'github-hosted' }}
+        run: dotnet MonoGame.Tests.dll --where="Category != Audio && Category != Song && Category != GraphicsDevice && Category != MemoryLifeCycle" --timeout=600000 --labels=Before
+        timeout-minutes: 30
+        env:
+          CI: true
+        working-directory: tests-desktopgl4
+
       # Run the DesktopGL tests on all platforms using NUnitLite runner not dotnet test
       # We have to run this is bits because the tests crash if too many are run in one go?
       - name: Run Framework Tests
         if: runner.environment != 'github-hosted' || runner.os != 'Windows' 
         run: ${{matrix.prefix}} dotnet MonoGame.Tests.dll --timeout=300000 --test MonoGame.Tests.Framework ${{matrix.filter}}
+        env:
+          CI: true
+        working-directory: tests-desktopgl
+
+      - name: Run DesktopGL Graphics Smoke Tests
+        if: ${{ !cancelled() && (runner.environment != 'github-hosted' || runner.os != 'Windows') }}
+        run: ${{matrix.prefix}} dotnet MonoGame.Tests.dll --where="Category == GraphicsSmoke" --timeout=120000
+        timeout-minutes: 5
         env:
           CI: true
         working-directory: tests-desktopgl
