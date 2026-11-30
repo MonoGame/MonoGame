@@ -263,7 +263,7 @@ void OpenGLContext::SetSwapInterval(mgint nextSyncInterval)
     MakeCurrent();
 
     if (SDL_GL_SetSwapInterval(nextSyncInterval > 0 ? 1 : 0) < 0)
-        MGGL_FAIL_SDL("SDL_GL_SetSwapInterval failed");
+        SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO, "SDL_GL_SetSwapInterval failed: %s", SDL_GetError());
 
     syncInterval = nextSyncInterval;
 #endif
