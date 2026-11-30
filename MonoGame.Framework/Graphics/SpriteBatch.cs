@@ -175,7 +175,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="scale">A scaling of this sprite.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this sprite.</param>
+        /// <param name="layerDepth">The depth of the layer of this sprite. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
 		public void Draw (Texture2D texture,
 				Vector2 position,
 				Rectangle? sourceRectangle,
@@ -283,7 +283,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="scale">A scaling of this sprite.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this sprite.</param>
+        /// <param name="layerDepth">The depth of the layer of this sprite. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
 		public void Draw (Texture2D texture,
 				Vector2 position,
 				Rectangle? sourceRectangle,
@@ -308,7 +308,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="rotation">A rotation of this sprite, in radians.</param>
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this sprite.</param>
+        /// <param name="layerDepth">The depth of the layer of this sprite. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
 		public void Draw (Texture2D texture,
 			Rectangle destinationRectangle,
 			Rectangle? sourceRectangle,
@@ -653,7 +653,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="scale">A scaling of this string.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this string.</param>
+        /// <param name="layerDepth">The depth of the layer of this string. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
 		public void DrawString (
 			SpriteFont spriteFont, string text, Vector2 position, Color color,
             float rotation, Vector2 origin, float scale, SpriteEffects effects, float layerDepth)
@@ -673,7 +673,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="scale">A scaling of this string.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this string.</param>
+        /// <param name="layerDepth">The depth of the layer of this string. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
 		public unsafe void DrawString (
 			SpriteFont spriteFont, string text, Vector2 position, Color color,
             float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)
@@ -858,7 +858,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="scale">A scaling of this string.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this string.</param>
+        /// <param name="layerDepth">The depth of the layer of this string. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
         /// <param name="rtl">Text is Right to Left.</param>
 		public unsafe void DrawString(
             SpriteFont spriteFont, string text, Vector2 position, Color color,
@@ -1121,7 +1121,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="scale">A scaling of this string.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this string.</param>
+        /// <param name="layerDepth">The depth of the layer of this string. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
 		public void DrawString (
 			SpriteFont spriteFont, StringBuilder text, Vector2 position, Color color,
             float rotation, Vector2 origin, float scale, SpriteEffects effects, float layerDepth)
@@ -1141,7 +1141,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="scale">A scaling of this string.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this string.</param>
+        /// <param name="layerDepth">The depth of the layer of this string. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
 		public unsafe void DrawString (
 			SpriteFont spriteFont, StringBuilder text, Vector2 position, Color color,
             float rotation, Vector2 origin, Vector2 scale, SpriteEffects effects, float layerDepth)
@@ -1325,7 +1325,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="origin">Center of the rotation. 0,0 by default.</param>
         /// <param name="scale">A scaling of this string.</param>
         /// <param name="effects">Modificators for drawing. Can be combined.</param>
-        /// <param name="layerDepth">A depth of the layer of this string.</param>
+        /// <param name="layerDepth">The depth of the layer of this string. Must be between 0 and 1 (inclusive); 0 is in front, 1 is behind. Only has an effect when <see cref="SpriteSortMode.BackToFront"/> or <see cref="SpriteSortMode.FrontToBack"/> is used.</param>
         /// <param name="rtl">Text is Right to Left.</param>
 		public unsafe void DrawString(
             SpriteFont spriteFont, StringBuilder text, Vector2 position, Color color,
