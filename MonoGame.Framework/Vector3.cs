@@ -1157,6 +1157,13 @@ namespace Microsoft.Xna.Framework
         /// <param name="position">Source <see cref="Vector3"/>.</param>
         /// <param name="matrix">The transformation <see cref="Matrix"/>.</param>
         /// <returns>Transformed <see cref="Vector3"/>.</returns>
+        /// <remarks>
+        /// The transformation treats the source vector as a point (implicit <c>w</c> = 1) but the
+        /// resulting <c>w</c> component is discarded: the returned <see cref="Vector3"/> contains only the
+        /// X, Y and Z components and the <c>w</c> (homogeneous) component of the transformed vector is
+        /// ignored. This is intended behaviour. Use <see cref="TransformCoord(Vector3, Matrix)"/> when a
+        /// perspective divide by the resulting <c>w</c> is required.
+        /// </remarks>
         public static Vector3 Transform(Vector3 position, Matrix matrix)
         {
             Transform(ref position, ref matrix, out position);
@@ -1169,6 +1176,12 @@ namespace Microsoft.Xna.Framework
         /// <param name="position">Source <see cref="Vector3"/>.</param>
         /// <param name="matrix">The transformation <see cref="Matrix"/>.</param>
         /// <param name="result">Transformed <see cref="Vector3"/> as an output parameter.</param>
+        /// <remarks>
+        /// The transformation treats the source vector as a point (implicit <c>w</c> = 1) but the
+        /// resulting <c>w</c> component is discarded: <paramref name="result"/> receives only the
+        /// X, Y and Z components and the <c>w</c> (homogeneous) component of the transformed vector is
+        /// ignored. This is intended behaviour.
+        /// </remarks>
         public static void Transform(ref Vector3 position, ref Matrix matrix, out Vector3 result)
         {
             var x = (position.X * matrix.M11) + (position.Y * matrix.M21) + (position.Z * matrix.M31) + matrix.M41;
