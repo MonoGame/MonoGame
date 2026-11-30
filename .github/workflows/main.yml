@@ -57,7 +57,9 @@ jobs:
       - name: Setup .NET Core SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '${{ env.DotnetVersion }}'
+          dotnet-version: |
+            ${{ env.DotnetVersion }}
+            10.0.x
           global-json-file: "./global.json"
           
       - name: Setup Android Dependencies
@@ -282,7 +284,10 @@ jobs:
         - name: Setup .NET Core SDK
           uses: actions/setup-dotnet@v6
           with:
-            dotnet-version: '${{ env.DotnetVersion }}'
+            dotnet-version: |
+              ${{ env.DotnetVersion }}
+              10.0.x
+            global-json-file: "./global.json"
 
         - name: Expose GitHub Runtime
           uses: crazy-max/ghaction-github-runtime@v3
@@ -314,7 +319,9 @@ jobs:
         - name: Setup .NET Core SDK
           uses: actions/setup-dotnet@v6
           with:
-            dotnet-version: '${{ env.DotnetVersion }}'
+            dotnet-version: |
+              ${{ env.DotnetVersion }}
+              10.0.x
             global-json-file: "./global.json"
 
         - name: Expose GitHub Runtime
@@ -402,7 +409,9 @@ jobs:
       - name: Setup .NET Core SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '${{ env.DotnetVersion }}'
+          dotnet-version: |
+            ${{ env.DotnetVersion }}
+            10.0.x
           global-json-file: "./global.json"
 
       - name: Update Homebrew
