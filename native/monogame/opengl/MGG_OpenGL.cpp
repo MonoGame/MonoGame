@@ -719,6 +719,18 @@ namespace
         return fragmentOutputMask;
     }
 
+#if defined(__APPLE__)
+    void ReplaceText(std::string& src, const std::string& from, const std::string& to)
+    {
+        size_t pos = 0;
+        while ((pos = src.find(from, pos)) != std::string::npos)
+        {
+            src.replace(pos, from.size(), to);
+            pos += to.size();
+        }
+    }
+#endif
+
     uint32_t GetDrawBufferMask(mgint drawBufferCount)
     {
         if (drawBufferCount <= 0)
@@ -4492,6 +4504,34 @@ MGG_Shader* MGG_Shader_Create(MGG_GraphicsDevice* device, MGShaderStage stage, m
 
     const GLchar* source = shader->source.c_str();
     GLint sourceLength = static_cast<GLint>(shader->source.size());
+
+#if defined(__APPLE__)
+    std::string shaderSource = shader->source;
+
+    // GLSL 1.50 compatibility adjustments for macOS
+    // https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.1.50.pdf
+    //  - 'attribute' in vertex stage is deprecated, replaced with 'in' (p. 37)
+    //  - 'varying' in vertex stage is deprecated, replaced with 'out' (p. 37)
+    //  - 'varying' in fragment stage is deprecated, replaced with 'in' (p. 38)
+    //  - 'gl_FragColor' is deprecated, replaced with a user defined output variable (p. 78)
+    //  - 'texture2D' is deprected, replaced with 'texture' (p. 106)
+    ReplaceText(shaderSource, "texture2D(", "texture(");
+    if (stage == MGShaderStage::Vertex)
+    {
+        ReplaceText(shaderSource, "attribute ", "in ");
+        ReplaceText(shaderSource, "varying ", "out ");
+        shaderSource.insert(0, "#version 150 core\n");
+    }
+    else
+    {
+        ReplaceText(shaderSource, "varying ", "in ");
+        ReplaceText(shaderSource, "gl_FragColor", "FragColor");
+        shaderSource.insert(0, "#version 150 core\nout vec4 FragColor;\n");
+    }
+    source = shaderSource.c_str();
+    sourceLength = static_cast<GLint>(shaderSource.size());
+#endif
+
     device->context.functions.ShaderSource(shader->handle, 1, &source, &sourceLength);
     device->context.functions.CompileShader(shader->handle);
 
