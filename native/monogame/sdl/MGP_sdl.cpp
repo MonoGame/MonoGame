@@ -1014,7 +1014,7 @@ static mgbyte MGP_Window_CreateNativeWindowInternal(
 
 	Uint32 flags = SDL_WINDOW_HIDDEN;// | SDL_WINDOW_FULLSCREEN_DESKTOP;
 
-#if defined(MG_VULKAN) || defined(MG_DIRECTX12)
+#if defined(MG_VULKAN)
 	flags |= SDL_WINDOW_VULKAN;
 #elif defined(MG_OPENGL)
 #if defined(__EMSCRIPTEN__)
