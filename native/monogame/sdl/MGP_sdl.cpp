@@ -1048,7 +1048,7 @@ static mgbyte MGP_Window_CreateNativeWindowInternal(
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
 #endif
     flags |= SDL_WINDOW_OPENGL;
-#else
+#elif !defined(MG_DIRECTX12)
 	#error Not implemented
 #endif
 
