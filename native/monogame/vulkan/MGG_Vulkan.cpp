@@ -105,7 +105,7 @@ static void setObjectNameVariadic(
     info.objectType = type;
     info.objectHandle = object;
     info.pObjectName = finalName;
-    
+
     vkSetDebugUtilsObjectNameEXT(device, &info);
 }
 
@@ -365,6 +365,7 @@ struct MGG_Texture
 
 	mgbool isTarget = false;
 	mgbool isSwapchain = false;
+	mgbool isExternal = false;
 
 	mgint multiSampleCount = 0;
 
@@ -647,9 +648,9 @@ static VkFormat ToVkFormat(MGVertexElementFormat format)
 	case MGVertexElementFormat::Short4:
 		return VK_FORMAT_R16G16B16A16_SINT;
 	case MGVertexElementFormat::NormalizedShort2:
-		return VK_FORMAT_R16G16_SSCALED;
+		return VK_FORMAT_R16G16_SNORM;
 	case MGVertexElementFormat::NormalizedShort4:
-		return VK_FORMAT_R16G16B16A16_SSCALED;
+		return VK_FORMAT_R16G16B16A16_SNORM;
 	case MGVertexElementFormat::HalfVector2:
 		return VK_FORMAT_R16G16_SFLOAT;
 	case MGVertexElementFormat::HalfVector4:
@@ -1018,7 +1019,7 @@ void MGG_GraphicsAdapter_GetInfo(MGG_GraphicsAdapter* adapter, MGG_GraphicsAdapt
 	// Get the number of display modes for the primary display
 	int displayIndex = 0; // Primary display
 	int numModes = SDL_GetNumDisplayModes(displayIndex);
-	
+
 	if (adapter->modes.size() == 0 && numModes > 0)
 	{
 		// Enumerate available display modes
@@ -1031,7 +1032,7 @@ void MGG_GraphicsAdapter_GetInfo(MGG_GraphicsAdapter* adapter, MGG_GraphicsAdapt
 				displayMode.width = mode.w;
 				displayMode.height = mode.h;
 				displayMode.format = MGSurfaceFormat::Color;
-				
+
 				bool found = false;
 				for (auto m : adapter->modes)
 				{
@@ -1042,13 +1043,13 @@ void MGG_GraphicsAdapter_GetInfo(MGG_GraphicsAdapter* adapter, MGG_GraphicsAdapt
 						break;
 					}
 				}
-				
+
 				if (!found)
 					adapter->modes.push_back(displayMode);
 			}
 		}
 	}
-	
+
 	// Get current display mode
 	SDL_DisplayMode currentMode;
 	if (SDL_GetCurrentDisplayMode(displayIndex, &currentMode) == 0)
@@ -1172,18 +1173,6 @@ static void MGVK_EndRenderPass(MGG_GraphicsDevice* device, VkCommandBuffer cmd_b
 {
     if (!device->inRenderPass)
         return;
-
-    if (device->pipelineState.targets)
-    {
-        for (int i = 0; i < device->pipelineState.targets->set.numTargets; i++)
-        {
-            MGG_Texture* target = device->pipelineState.targets->set.targets[i];
-            if (target && target->isTarget && !target->isSwapchain)
-            {
-                target->layouts[0] = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            }
-        }
-    }
 
     vkCmdEndRenderPass(cmd_buffer);
     device->inRenderPass = false;
@@ -1387,15 +1376,15 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
 
 	// This is technically required by -fvk-use-dx-layout, but the driver may still accept it and it'll just work. It might also cause shader compilation failures, or insane rendering.
 	// This has pretty good coverage.
-	if (!scalarBlockLayoutSupported) 
+	if (!scalarBlockLayoutSupported)
 		printf("%s is not supported by this driver!\n", VK_EXT_SCALAR_BLOCK_LAYOUT_EXTENSION_NAME);
 	if (!device->customBorderColorSupported) // We can live without this extention.
 		printf("%s is not supported by this driver!\n", VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
 	// This is only required for reflection information when compiling shaders, so worst case it's just a validation failure. TODO: Potentially look at stripping this from the SPIR-V?
-	if (!hlslFunctionalitySupported) 
+	if (!hlslFunctionalitySupported)
 		printf("%s is not supported by this driver!\n", VK_GOOGLE_HLSL_FUNCTIONALITY1_EXTENSION_NAME);
 	// This is the same as above - fine if it's not there.
-	if (!userTypeSupported) 
+	if (!userTypeSupported)
 		printf("%s is not supported by this driver!\n", VK_GOOGLE_USER_TYPE_EXTENSION_NAME);
 
 	std::vector<const char*> extensions;
@@ -1429,7 +1418,7 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
 		VkPhysicalDeviceFeatures2 supportedFeatures2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
 		supportedFeatures2.pNext = &supportedCbc;
 		vkGetPhysicalDeviceFeatures2(device->physicalDevice, &supportedFeatures2);
-		
+
 		extensions.push_back(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
 		customBorderColorFeatures.customBorderColors = supportedCbc.customBorderColors;
 		customBorderColorFeatures.customBorderColorWithoutFormat = supportedCbc.customBorderColorWithoutFormat;
@@ -1513,12 +1502,12 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
 	memset(device->descriptorSets, 0, sizeof(device->descriptorSets));
 	memset(device->dynamicOffsets, 0, sizeof(device->dynamicOffsets));
 	memset(device->vertexBuffers, 0, sizeof(device->vertexBuffers));
-	memset(device->vertexOffsets, 0, sizeof(device->vertexOffsets));	
+	memset(device->vertexOffsets, 0, sizeof(device->vertexOffsets));
 	memset(device->uniforms, 0, sizeof(device->uniforms));
 	memset(device->textures, 0, sizeof(device->textures));
 	memset(device->samplers, 0, sizeof(device->samplers));
 	memset(&device->pipelineState, 0, sizeof(device->pipelineState));
-	
+
 	// Setup default "null" textures for each type.
 	{
 		auto tex = MGG_Texture_Create(device, MGTextureType::_2D, MGSurfaceFormat::Color, 2, 2, 1, 1, 1);
@@ -1594,7 +1583,7 @@ static void MGVK_CleanupSwapChain(MGG_GraphicsDevice* device)
 			vkDestroyRenderPass(device->device, targetSetCache->renderPass, nullptr);
 			vkDestroyFramebuffer(device->device, targetSetCache->framebuffer, nullptr);
 			delete targetSetCache;
-			
+
 			// Erase the element and get an iterator to the next one.
 			itr = cache.erase(itr);
 		}
@@ -1714,8 +1703,40 @@ void MGG_GraphicsDevice_GetCaps(MGG_GraphicsDevice* device, MGG_GraphicsDevice_C
 	caps.MaxVertexBufferSlots = 8;
 	caps.MaxVertexTextureSlots = 8;
 
+	// TODO: The following values match what were hard coded on the managed
+	// 		 side in GraphicsCapabilities.Native.cs
+	//
+	//		 Need to update the hard code values to get the actual caps
+	//		 from the device itself.
+	caps.MaxTextureAnisotropy = 16;
+	caps.SupportsNonPowerOfTwo = true;
+	caps.SupportsTextureFilterAnisotropic = true;
+	caps.MaxMultiSampleCount = 4;
+	caps.SupportsDepth24 = true;
+	caps.SupportsPackedDepthStencil = true;
+	caps.SupportsDepthNonLinear = false;
+	caps.SupportsTextureMaxLevel = true;
+	caps.SupportsDxt1 = true;
+	caps.SupportsS3tc = true;
+	caps.SupportsSRgb = true;
+	caps.SupportsDepthClamp = true;
+	caps.SupportsTextureArrays = true;
+	caps.SupportsVertexTextures = true;
+	caps.SupportsFloatTextures = true;
+	caps.SupportsHalfFloatTextures = true;
+	caps.SupportsNormalized = true;
+	caps.SupportsInstancing = true;
+	caps.SupportsBaseIndexInstancing = true;
+	caps.SupportsSeparateBlendStates = true;
+
 	// Vulkan shader profile from pipeline.
 	caps.ShaderProfile = 80;
+}
+
+mgint MGG_GraphicsDevice_GetBackBufferMultiSampleCount(MGG_GraphicsDevice* device)
+{
+	assert(device != nullptr);
+	return device->multiSampleCount;
 }
 
 void MGVK_RecreateSwapChain(
@@ -1759,26 +1780,9 @@ void MGVK_RecreateSwapChain(
 
 		device->window = sdl_window;
 	}
-
-	// On resize the swapchain is placed under the title bar
-	// and not in the client area for some reason.  This fixes it.
-	int wx, wy;
-	SDL_GetWindowPosition(device->window, &wx, &wy);
-	SDL_SetWindowPosition(device->window, wx+1, wy);
-	SDL_SetWindowPosition(device->window, wx, wy);
-
 #else
 #error Not Implemented
 #endif
-
-	if (width == device->swapchainWidth &&
-		height == device->swapchainHeight &&
-		vkColor == device->colorFormat &&
-		vkDepth == device->depthFormat &&
-		syncInterval == device->syncInterval &&
-		multiSampleCount == device->multiSampleCount &&
-		device->swapchain != VK_NULL_HANDLE)
-		return;
 
 	MGVK_CleanupSwapChain(device);
 
@@ -1789,6 +1793,14 @@ void MGVK_RecreateSwapChain(
 	// If max extent is zero'd, it means the window is minimized, and we should leave the swapchain to VK_NULL_HANDLE and stop rendering (this is done in MGP_Platform_BeforeDraw()).
 	if (surface_capabilities.maxImageExtent.width == 0 || surface_capabilities.maxImageExtent.height == 0)
 		return;
+
+#ifdef DEBUG
+	printf("RecreateSwapchain: req=%d,%d, cur=%d,%d, min=%d,%d, max=%d,%d\n",
+		width, height,
+		surface_capabilities.currentExtent.width, surface_capabilities.currentExtent.height,
+		surface_capabilities.minImageExtent.width, surface_capabilities.minImageExtent.height,
+		surface_capabilities.maxImageExtent.width, surface_capabilities.maxImageExtent.height);
+#endif
 
 	// Clamp the multisample count to the max supported.
 	{
@@ -1810,9 +1822,14 @@ void MGVK_RecreateSwapChain(
 		multiSampleCount = std::clamp(multiSampleCount, 1, maxMultisampleCount);
 	}
 
+	// We store the requested/intended size as canonical swapchain dimensions on the device.
+	device->swapchainWidth = width;
+	device->swapchainHeight = height;
+
+	// Clamp for actual swapchain creation.
 	// We apply the extent range to the entire swapchain size to avoid surface scaling and errors.
-	device->swapchainWidth = std::clamp(width, surface_capabilities.minImageExtent.width, surface_capabilities.maxImageExtent.width);
-	device->swapchainHeight = std::clamp(height, surface_capabilities.minImageExtent.height, surface_capabilities.maxImageExtent.height);
+	uint32_t clampedWidth = std::clamp(width, surface_capabilities.minImageExtent.width, surface_capabilities.maxImageExtent.width);
+	uint32_t clampedHeight = std::clamp(height, surface_capabilities.minImageExtent.height, surface_capabilities.maxImageExtent.height);
 	device->colorFormat = vkColor;
 	device->depthFormat = vkDepth;
 	device->multiSampleCount = multiSampleCount;
@@ -1850,6 +1867,12 @@ void MGVK_RecreateSwapChain(
 			goto RETRY_SURFACE_FORMAT_SEARCH;
 		}
 
+		if (surface_format == VK_FORMAT_UNDEFINED && vkColor == VK_FORMAT_R8G8B8A8_SRGB)
+		{
+			vkColor = VK_FORMAT_B8G8R8A8_SRGB;
+			goto RETRY_SURFACE_FORMAT_SEARCH;
+		}
+
 		if (surface_format == VK_FORMAT_UNDEFINED)
 		{
 			// TODO: We need a better "log" method that isn't just printfs.
@@ -1863,8 +1886,8 @@ void MGVK_RecreateSwapChain(
 	// Requested swapchain extent will be clamped based on the surface's min/max extent.
 	// In most cases these will match the current extent, as specified at window/surface creation time.
 	VkExtent2D extent;
-	extent.width = device->swapchainWidth;
-	extent.height = device->swapchainHeight;
+	extent.width = clampedWidth;
+	extent.height = clampedHeight;
 
 	/*
 	VkSwapchainPresentScalingCreateInfoEXT scalingCreateInfo = {};
@@ -1878,11 +1901,11 @@ void MGVK_RecreateSwapChain(
 	uint32_t presentModeCount = 0;
 	res = vkGetPhysicalDeviceSurfacePresentModesKHR(device->physicalDevice, device->surface, &presentModeCount, nullptr);
 	VK_CHECK_RESULT(res);
-	
+
 	std::vector<VkPresentModeKHR> presentModes(presentModeCount);
 	res = vkGetPhysicalDeviceSurfacePresentModesKHR(device->physicalDevice, device->surface, &presentModeCount, presentModes.data());
 	VK_CHECK_RESULT(res);
-	
+
 	// Prefer MAILBOX -> IMMEDIATE -> FIFO (FIFO is always supported)
 	device->syncInterval = syncInterval; // 0 is IMMEDIATE, 1 is either MAILBOX or FIFO, 2 is half-Vsync and we currently don't support that on Vulkan.
 	VkPresentModeKHR selectedPresentMode = VK_PRESENT_MODE_FIFO_KHR; // Default, guaranteed to be supported by Vulkan specs.
@@ -2023,7 +2046,7 @@ void MGVK_RecreateSwapChain(
 		VkImageCreateInfo image_create_info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
 		image_create_info.imageType = VK_IMAGE_TYPE_2D;
 		image_create_info.format = surface_format;
-		image_create_info.extent = { device->swapchainWidth, device->swapchainHeight, 1 };
+		image_create_info.extent = { clampedWidth, clampedHeight, 1 };
 		image_create_info.mipLevels = 1;
 		image_create_info.arrayLayers = 1;
 		image_create_info.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -2076,6 +2099,7 @@ void MGVK_RecreateSwapChain(
 			VK_SET_OBJECT_NAME(device->device, texture->depthTexture->target_view, VK_OBJECT_TYPE_IMAGE_VIEW, "MGG_Texture.depthTexture.target_view (Swapchain %d)", i);
 		}
 
+		texture->layouts[0] = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		device->swapchains[i].texture = texture;
 	}
 
@@ -2104,6 +2128,12 @@ void MGVK_RecreateSwapChain(MGG_GraphicsDevice* device)
 		return;
 	}
 
+#ifdef MG_SDL2
+	// Ensure any pending resize is flushed in the SDL event queue.
+	SDL_PumpEvents();
+#endif
+
+	// Preserve the developer's intended backbuffer dimensions.
 	MGVK_RecreateSwapChain(
 		device,
 		device->window,
@@ -2117,7 +2147,7 @@ void MGVK_RecreateSwapChain(MGG_GraphicsDevice* device)
     MGG_GraphicsDevice_SetRenderTargets(device, nullptr, nullptr, 0);
 }
 
-void MGG_GraphicsDevice_ResizeSwapchain(
+mgbyte MGG_GraphicsDevice_ResizeSwapchain(
 	MGG_GraphicsDevice* device,
 	void* nativeWindowHandle,
 	mgint width,
@@ -2133,20 +2163,34 @@ void MGG_GraphicsDevice_ResizeSwapchain(
 	if (multiSampleCount == 0)
 		multiSampleCount = 1;
 
-	// Swapchain resize should not happen manually in Vulkan, we should leave this work to
-	// vkQueuePresentKHR() and vkAcquireNextImageKHR() which will react to surface changes.
-	// We should only let this through if the swapchain needs to be created or if syncInterval has changed.
-	if (device->swapchain != VK_NULL_HANDLE &&
-		device->syncInterval == syncInterval &&
-		device->multiSampleCount == multiSampleCount)
-		return;
-
 	auto vkColor = ToVkFormat(color);
 	auto vkDepth = ToVkFormat(depth);
-	
+
+	// Skip recreation if nothing of importance has actually changed.
+	if (device->swapchain != VK_NULL_HANDLE &&
+		device->swapchainWidth == static_cast<uint32_t>(width) &&
+		device->swapchainHeight == static_cast<uint32_t>(height) &&
+		device->colorFormat == vkColor &&
+		device->depthFormat == vkDepth &&
+		device->syncInterval == syncInterval &&
+		device->multiSampleCount == multiSampleCount)
+	{
+		return 1;
+	}
+
+	bool isSwapchainBound = device->targets.targets[0] != nullptr &&
+		device->targets.targets[0]->isSwapchain;
+
 	MGVK_RecreateSwapChain(device, nativeWindowHandle, width, height, vkColor, vkDepth, multiSampleCount, syncInterval);
 
 	MGVK_PrepareFrame(device);
+
+	if (isSwapchainBound)
+	{
+		MGG_GraphicsDevice_SetRenderTargets(device, nullptr, nullptr, 0);
+	}
+
+	return 1;
 }
 
 
@@ -2240,7 +2284,7 @@ void MGVK_PrepareFrame(MGG_GraphicsDevice* device)
 	// We should pass the device->frame rather than swapchain_image_index.
 	// Otherwise age calculation will underflow.
 	MGVK_DestroyFrameResources(device, device->frame, false);
-	
+
 	frame.uniformOffset = 0;
 	if (frame.uniforms == NULL)
 	{
@@ -2350,6 +2394,12 @@ static void MGVK_DestroyTargetSets(MGG_GraphicsDevice* device, std::function<boo
 			itr++;
 		else
 		{
+			if (device->pipelineState.targets == itr->second)
+			{
+				device->pipelineState.targets = nullptr;
+				device->renderTargetDirty = true;
+			}
+
             for (int i = 0; i < MGVK_NUM_TARGETS; ++i) {
                 auto& view = itr->second->arraySlicesViews[i];
                 if (view.has_value()) {
@@ -2362,8 +2412,6 @@ static void MGVK_DestroyTargetSets(MGG_GraphicsDevice* device, std::function<boo
 			cache.erase(itr++);
 		}
 	}
-
-	device->pipelineState.targets = nullptr;
 }
 
 static void MGVK_DestroyPipelines(MGG_GraphicsDevice* device, std::function<bool(const MGVK_PipelineState&)> compare)
@@ -2386,8 +2434,8 @@ static void MGVK_DestroyPipelines(MGG_GraphicsDevice* device, std::function<bool
 static void MGVK_DestroyFrameResources(MGG_GraphicsDevice* device, FrameCounter currentFrame, mgbyte free_all)
 {
 	assert(device != nullptr);
-	
-	// Delete resources that haven't been used in a few frames 
+
+	// Delete resources that haven't been used in a few frames
 	{
 		while (!device->destroyBuffers.empty())
 		{
@@ -2446,7 +2494,16 @@ static void MGVK_DestroyFrameResources(MGG_GraphicsDevice* device, FrameCounter 
 			if (texture->view != VK_NULL_HANDLE)
 				vkDestroyImageView(device->device, texture->view, nullptr);
 
-			vmaDestroyImage(device->allocator, texture->image, texture->allocation);
+			if (texture->msImage != VK_NULL_HANDLE)
+			{
+				vkDestroyImageView(device->device, texture->resolve_view, nullptr);
+				vmaDestroyImage(device->allocator, texture->msImage, texture->msAllocation);
+			}
+
+			if (texture->allocation != VK_NULL_HANDLE)
+			{
+				vmaDestroyImage(device->allocator, texture->image, texture->allocation);
+			}
 			mg_remove(device->all_textures, texture);
 			delete texture;
 		}
@@ -2609,19 +2666,21 @@ void MGG_GraphicsDevice_Present(MGG_GraphicsDevice* device, mgint currentFrame, 
 		MGVK_CleanupPendingTransfers(device);
 	}
 
-	if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_SUBOPTIMAL_KHR)
+	if (res == VK_ERROR_OUT_OF_DATE_KHR)
 	{
 		// This will happen if the window is minimized too.
+		printf("Swapchain out of date. Recreating swapchain...\n");
 
-		if (res == VK_SUBOPTIMAL_KHR)
-			printf("Swapchain suboptimal. Recreating swapchain...\n");
-		else
-			printf("Swapchain out of date. Recreating swapchain...\n");
-			
 		MGVK_RecreateSwapChain(device);
-				
+
 		if (device->swapchain == VK_NULL_HANDLE)
 			printf("Couldn't recreate swapchain!\n");
+	}
+	else if (res == VK_SUBOPTIMAL_KHR)
+	{
+		// Intentionally ignored. The swapchain is still presentable.
+		// This fires when the swapchain size differs from the window size.
+		// macOS or Wayland compositors perform scaling, so this is not an error.
 	}
 	else
 	{
@@ -2631,7 +2690,7 @@ void MGG_GraphicsDevice_Present(MGG_GraphicsDevice* device, mgint currentFrame, 
 	frame.image_index = -1;
 	frame.is_rendering = true;
 
-	// Move the pending buffers to the free list 
+	// Move the pending buffers to the free list
 	// for reuse on the next frame.
 	if (device->pending != nullptr)
 	{
@@ -2809,7 +2868,7 @@ void MGG_GraphicsDevice_SetConstantBuffer(MGG_GraphicsDevice* device, MGShaderSt
 	}
 	else
 	{
-		if (buffer->dirty)		
+		if (buffer->dirty)
 			device->uniformsDirty |= 1 << (int)stage;
 	}
 }
@@ -2848,9 +2907,7 @@ void MGG_GraphicsDevice_SetVertexBuffer(MGG_GraphicsDevice* device, mgint slot, 
 	assert(device != nullptr);
 	assert(buffer != nullptr);
 
-	// TODO: Support multiple VB streams!
-	assert(slot == 0);
-	assert(vertexOffset == 0);
+	assert(slot >= 0 && slot < 8);
 
 	device->vertexBuffers[slot] = buffer;
 	device->vertexOffsets[slot] = vertexOffset;
@@ -3077,7 +3134,7 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
 {
     const int MAX_ATTACHMENTS = 6;
 
-	if (!device->renderTargetDirty)
+	if (device->inRenderPass && !device->renderTargetDirty)
 		return;
 
 	MGVK_EndRenderPass(device, commandBuffer);
@@ -3096,27 +3153,6 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
 
 		// Mark the targets as being written to this frame.
 		target->writeFrame = currentFrame;
-
-		// Is the layout in the right state?
-		if (!target->isSwapchain && target->layouts[0] != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-		{
-			VkImageMemoryBarrier b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
-			b.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-			b.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-			b.oldLayout = target->layouts[0];
-			b.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-			b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-			b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-			b.image = target->image;
-			b.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-
-			vkCmdPipelineBarrier(commandBuffer,
-				VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-				0, 0, nullptr, 0, nullptr, 1, &b);
-
-			target->layouts[0] = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-		}
 	}
 
 	// Lookup the texture set in the cache.
@@ -3208,9 +3244,8 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
                 {
                     desc.loadOp = firstUse ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_LOAD;
                     desc.stencilLoadOp = firstUse ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_LOAD;
-                    desc.initialLayout = firstUse ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                    desc.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-					target->layouts[0] = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    desc.initialLayout = firstUse ? VK_IMAGE_LAYOUT_UNDEFINED : target->optimal_layout;
+                    desc.finalLayout = target->optimal_layout;
                 }
             }
 
@@ -3259,7 +3294,7 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
 			desc.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 			desc.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 			desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-			desc.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+			desc.finalLayout = firstTarget->isSwapchain ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : firstTarget->optimal_layout;
 
 			num_attachments++;
 		}
@@ -3277,33 +3312,63 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
 				subpass_desc.pDepthStencilAttachment = &depth_stencil_attachment;
 
 			// Add subpass dependencies for proper synchronization
-			VkSubpassDependency dependencies[1];
+			VkSubpassDependency dependencies[2];
 			VkRenderPassCreateInfo create_info = { VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO };
 			create_info.attachmentCount = num_attachments;
 			create_info.pAttachments = attachment_descs;
 			create_info.subpassCount = 1;
 			create_info.pSubpasses = &subpass_desc;
 			create_info.pDependencies = dependencies;
-			create_info.dependencyCount = 1;
 			if (first->isSwapchain)
-			{				
+			{
+				create_info.dependencyCount = 1;
+
 				dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
 				dependencies[0].dstSubpass = 0;
-				dependencies[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-				dependencies[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-				dependencies[0].srcAccessMask = 0;
-				dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+				dependencies[0].srcStageMask =	VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+												VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+												VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+				dependencies[0].srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+				dependencies[0].dstStageMask =	VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+												VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+												VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+				dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+												VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+												VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+												VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 				dependencies[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
 			}
 			else
 			{
+				create_info.dependencyCount = 2;
+
 				dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
 				dependencies[0].dstSubpass = 0;
-				dependencies[0].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-				dependencies[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-				dependencies[0].srcAccessMask = 0;
-				dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+				dependencies[0].srcStageMask =	VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+												VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+												VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
+												VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+												VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+				dependencies[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+												VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+				dependencies[0].dstStageMask =	VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+												VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+												VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+				dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
+												VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+												VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+												VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 				dependencies[0].dependencyFlags = 0;
+
+				dependencies[1].srcSubpass = 0;
+				dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+				dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+				dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+				dependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+				dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+				dependencies[1].dependencyFlags = 0;
 			}
 
 			VkResult res = vkCreateRenderPass(device->device, &create_info, nullptr, &cached->renderPass);
@@ -3328,12 +3393,18 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
 		device->targetCache[hash] = cached;
 	}
 
+	// Track our layout changes.
+	for (int i = 0; i < cached->set.numTargets; i++)
+	{
+		auto target = cached->set.targets[i];
+		if (target->isSwapchain)
+			target->layouts[0] = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+		else
+			target->layouts[0] = target->optimal_layout;
+	}
+
 	// Set the cache for the changed pipeline state.
 	device->pipelineState.targets = cached;
-
-	// Set default viewport and scissor.
-	MGG_GraphicsDevice_SetViewport(device, 0, 0, cached->width, cached->height, 0, 1);
-	MGG_GraphicsDevice_SetScissorRectangle(device, 0, 0, cached->width, cached->height);
 
 	// Setup the render pass and pipeline.
 	VkRect2D render_area;
@@ -3451,7 +3522,7 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 	// bound to the descriptor set. If we don't, some frame will use the
 	// wrong buffer if the descriptor is retrieved from the cache (and will
 	// result in flickers/broken rendering).
-	// 
+	//
 	// TO DO: refactor the descriptor cache and uniforms buffer handling so
 	// that we don't create twice as much descriptor due to this.
 	hash = MG_ComputeHash(device->frameIndex, hash);
@@ -3469,7 +3540,7 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 		}
 
 		assert(shader->freeSets.size() > 0);
-		
+
 		info = shader->freeSets.front();
 		shader->freeSets.pop();
 
@@ -3590,7 +3661,7 @@ static MGVK_Program* MGVK_ProgramGetOrCreate(MGG_GraphicsDevice* device, MGG_Sha
 
 static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
 {
-	// TODO: We could hit hash collisions here, so we 
+	// TODO: We could hit hash collisions here, so we
 	// eventually need to implement some fast hash
 	// collision detection and resolution.
 
@@ -3680,11 +3751,11 @@ static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
 	if (pstate.rasterizerState->multiSampleAntiAlias && pstate.targets && pstate.targets->set.targets[0])
 	{
 		multisampling.rasterizationSamples = ToVkSampleCount(pstate.targets->set.targets[0]->multiSampleCount);
-		
+
 		// Enable sample shading for higher quality if supported by the device and MSAA is active
 		if (device->deviceFeatures.sampleRateShading)
 		{
-			multisampling.sampleShadingEnable = VK_TRUE; 
+			multisampling.sampleShadingEnable = VK_TRUE;
 			multisampling.minSampleShading = 0.2f; // Run fragment shader on at least 20% of samples
 		}
 		else
@@ -3700,7 +3771,7 @@ static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
 		multisampling.sampleShadingEnable = VK_FALSE;
 		multisampling.minSampleShading = 1.0f;
 	}
-    
+
 	pipelineInfo.pMultisampleState = &multisampling;
 	pipelineInfo.renderPass = pstate.targets->renderPass;
 
@@ -3828,7 +3899,7 @@ static void MGVK_UpdatePipeline(MGG_GraphicsDevice* device, VkCommandBuffer comm
 			MGVK_UpdateDescriptors(device, currentFrame, program->pixel, &device->descriptorSets[setCount++], dynamicOffset);
 		}
 
-		// Bind the new descriptor sets.		
+		// Bind the new descriptor sets.
 		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 			program->layout, setOffset, setCount, device->descriptorSets, offsetCount, device->dynamicOffsets);
 
@@ -3886,7 +3957,7 @@ void MGG_GraphicsDevice_Draw(MGG_GraphicsDevice* device, MGPrimitiveType primiti
 {
 	assert(device != nullptr);
 	assert(vertexStart >= 0);
-	
+
 	if (vertexCount <= 0)
 		return;
 
@@ -3948,16 +4019,17 @@ void MGG_GraphicsDevice_DrawIndexedInstanced(
 	mgint primitiveCount,
 	mgint indexStart,
 	mgint vertexStart,
+	mgint baseInstance,
 	mgint instanceCount)
 {
 	assert(device != nullptr);
-	assert(primitiveCount >= 0);
 	assert(indexStart >= 0);
 	assert(vertexStart >= 0);
+	assert(baseInstance >= 0);
 	assert(instanceCount > 0);
 
-	if (primitiveCount <= 0)
-		return;
+    if (primitiveCount <= 0 || instanceCount <= 0)
+        return;
 
 	auto& frame = device->frames[device->frameIndex];
 	assert(frame.is_recording);
@@ -3981,11 +4053,11 @@ void MGG_GraphicsDevice_DrawIndexedInstanced(
 
 	vkCmdDrawIndexed(
 		frame.commandBuffer,
-		indexCount,       
-		instanceCount,    
-		indexStart,       
-		vertexStart,      
-		0);               
+		indexCount,
+		instanceCount,
+		indexStart,
+		vertexStart,
+		baseInstance);
 }
 
 inline mgint getMipScalar(mgint level, mgint value)
@@ -4058,14 +4130,15 @@ uint32_t getVkFormatBlockAlignment(VkFormat format) {
 void MGG_GraphicsDevice_ResolveRenderTargets(MGG_GraphicsDevice* device)
 {
 	assert(device != nullptr);
-	
+
     auto psoTargets = device->pipelineState.targets;
     if (!psoTargets)
         return;
 
 	// We resolve MSAA and mips to the active command buffer.
 	auto& frame = device->frames[device->frameIndex];
-	
+	bool endPass = true;
+
     for (int i = 0; i < psoTargets->set.numTargets; ++i)
     {
         MGG_Texture* renderTarget = psoTargets->set.targets[i];
@@ -4075,6 +4148,11 @@ void MGG_GraphicsDevice_ResolveRenderTargets(MGG_GraphicsDevice* device)
 
 		// We should be recording if we're going to resolve mips here.
 		assert(frame.is_recording);
+		if (endPass)
+		{
+			MGVK_EndRenderPass(device, frame.commandBuffer);
+			endPass = false;
+		}
 
         if (renderTarget->info.mipLevels > 1)
         {
@@ -4101,8 +4179,17 @@ void MGG_GraphicsDevice_ResolveRenderTargets(MGG_GraphicsDevice* device)
                 VkPipelineStageFlags srcStage;
                 if (j == 1)
                 {
-                    barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-                    srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+                    if (barrier.oldLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+                    {
+                        barrier.srcAccessMask = 0;
+                        srcStage =	VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                                    VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
+                    }
+                    else
+                    {
+                        barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+                        srcStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+                    }
                 }
                 else
                 {
@@ -4133,7 +4220,7 @@ void MGG_GraphicsDevice_ResolveRenderTargets(MGG_GraphicsDevice* device)
                 blit.dstSubresource.mipLevel = j;
                 blit.dstSubresource.baseArrayLayer = 0;
                 blit.dstSubresource.layerCount = renderTarget->info.arrayLayers;
-                
+
                 barrier.subresourceRange.baseMipLevel = j;
                 barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
                 barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -4141,7 +4228,7 @@ void MGG_GraphicsDevice_ResolveRenderTargets(MGG_GraphicsDevice* device)
                 barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
 
                 vkCmdPipelineBarrier(frame.commandBuffer,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT, 
+                    VK_PIPELINE_STAGE_TRANSFER_BIT,
                     VK_PIPELINE_STAGE_TRANSFER_BIT,
                     0, 0, nullptr, 0, nullptr, 1, &barrier);
 
@@ -4176,7 +4263,7 @@ void MGG_GraphicsDevice_ResolveRenderTargets(MGG_GraphicsDevice* device)
                 VK_PIPELINE_STAGE_TRANSFER_BIT,
                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                 0, 0, nullptr, 0, nullptr, 1, &barrier);
-            
+
             renderTarget->layouts[0] = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         }
     }
@@ -4230,7 +4317,7 @@ void MGG_GraphicsDevice_GetBackBufferData(MGG_GraphicsDevice* device, mgint x, m
 		height,
 		1,
 		1,
-		1 
+		1
 	);
 	VK_SET_OBJECT_NAME(device->device, tempRgbaTexture->image, VK_OBJECT_TYPE_IMAGE, "GetBackBufferData::tempRgbaImage");
 
@@ -4519,7 +4606,21 @@ MGG_DepthStencilState* MGG_DepthStencilState_Create(MGG_GraphicsDevice* device, 
 	depth.front.compareMask = info->stencilMask;
 	depth.front.writeMask = info->stencilWriteMask;
 	depth.front.reference = info->referenceStencil;
-	depth.back = depth.front;
+	if (info->twoSidedStencilMode)
+	{
+		depth.back.failOp = ToVkStencilOp(info->counterClockwiseStencilFail);
+		depth.back.passOp = ToVkStencilOp(info->counterClockwiseStencilPass);
+		depth.back.depthFailOp = ToVkStencilOp(info->counterClockwiseStencilDepthBufferFail);
+		depth.back.compareOp = ToVkCompareOp(info->counterClockwiseStencilFunction);
+		depth.back.compareMask = info->stencilMask;
+		depth.back.writeMask = info->stencilWriteMask;
+		depth.back.reference = info->referenceStencil;
+	}
+	else
+	{
+		depth.back = depth.front;
+	}
+
 	depth.minDepthBounds = 0.0f;
 	depth.maxDepthBounds = 1.0f;
 
@@ -4791,7 +4892,7 @@ static MGG_Buffer* MGVK_BufferDiscard(MGG_GraphicsDevice* device, MGG_Buffer* bu
 	device->discarded = buffer;
 	buffer = nullptr;
 
-	// Search for the best fit from the free list.	
+	// Search for the best fit from the free list.
 	MGG_Buffer** curr = &device->free;
 	MGG_Buffer** best = nullptr;
 	while (*curr != nullptr)
@@ -4827,7 +4928,8 @@ static MGG_Buffer* MGVK_BufferDiscard(MGG_GraphicsDevice* device, MGG_Buffer* bu
 	}
 
 	// We didn't find a match, so allocate a new one.
-	buffer = MGG_Buffer_Create(device, type, dataSize);
+	auto dynamic = type == MGBufferType::Constant;
+	buffer = MGG_Buffer_Create(device, type, dynamic, dataSize);
 
 	return buffer;
 }
@@ -4841,7 +4943,7 @@ static MGG_Buffer* MGVK_Buffer_Create(MGG_GraphicsDevice* device, MGBufferType t
 
 	buffer->actualSize = buffer->dataSize = sizeInBytes;
 	buffer->type = type;
-	
+
 	if (type == MGBufferType::Constant && !no_push)
 	{
 		// Uniform buffers never use real buffers.  We just
@@ -4886,9 +4988,9 @@ static MGG_Buffer* MGVK_Buffer_Create(MGG_GraphicsDevice* device, MGBufferType t
 	return buffer;
 }
 
-MGG_Buffer* MGG_Buffer_Create(MGG_GraphicsDevice* device, MGBufferType type, mgint sizeInBytes)
+MGG_Buffer* MGG_Buffer_Create(MGG_GraphicsDevice* device, MGBufferType type, mgbool dynamic, mgint sizeInBytes)
 {
-	return MGVK_Buffer_Create(device, type, sizeInBytes, false);
+	return MGVK_Buffer_Create(device, type, sizeInBytes, !dynamic);
 }
 
 static void MGVK_BufferCopyAndFlush(MGG_GraphicsDevice* device, MGG_Buffer* buffer, int destOffset, mgbyte* data, int dataBytes)
@@ -5010,7 +5112,7 @@ void MGG_Buffer_SetData(MGG_GraphicsDevice* device, MGG_Buffer*& buffer, mgint o
 				{
 					device->uniforms[i] = buffer;
 					device->uniformsDirty |= 1 << (int)i;
-				}		
+				}
 			}
 			break;
 
@@ -5033,11 +5135,6 @@ void MGG_Buffer_SetData(MGG_GraphicsDevice* device, MGG_Buffer*& buffer, mgint o
 	}
 
 	// Do the copy and flush.
-	auto size = elementCount * vertexStride;
-	if (elementSizeInBytes < vertexStride)
-	{
-		size -= vertexStride - elementSizeInBytes;
-	}
 	MGVK_BufferCopyAndFlush(device, buffer, offset, data, elementCount, elementSizeInBytes, vertexStride);
 }
 
@@ -5185,11 +5282,11 @@ MGG_Texture* MGG_RenderTarget_Create(
 		create_info.extent.depth = depth;
 		create_info.mipLevels = mipmaps;
 		create_info.arrayLayers = slices;
-        create_info.samples = ToVkSampleCount(multiSampleCount);
+        create_info.samples = VK_SAMPLE_COUNT_1_BIT;
 		create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
-		create_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | 
-                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | 
-                        VK_IMAGE_USAGE_TRANSFER_SRC_BIT | 
+		create_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT |
+                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                        VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                         VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 		create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 		create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
@@ -5200,6 +5297,37 @@ MGG_Texture* MGG_RenderTarget_Create(
 
 		texture->view = CreateImageView(device, texture, create_info.mipLevels);
 		VK_SET_OBJECT_NAME(device->device, texture->view, VK_OBJECT_TYPE_IMAGE_VIEW, "MGG_Texture.view (RenderTarget id: %llu)", texture->id);
+
+		if (multiSampleCount > 1)
+		{
+			auto ms_create_info = create_info;
+			ms_create_info.samples = ToVkSampleCount(multiSampleCount);
+			ms_create_info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+			VmaAllocationCreateInfo allocInfo = {};
+			allocInfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
+			VkResult res = vmaCreateImage(device->allocator, &ms_create_info, &allocInfo,
+				&texture->msImage, &texture->msAllocation, nullptr);
+			VK_CHECK_RESULT(res);
+			VK_SET_OBJECT_NAME(device->device, texture->msImage, VK_OBJECT_TYPE_IMAGE,
+				"MGG_Texture.msImage (RenderTarget id: %llu)", texture->id);
+
+			VkImageViewCreateInfo image_view_create_info = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+			image_view_create_info.image = texture->image;
+			image_view_create_info.viewType = ToVkImageViewType(texture->type);
+			image_view_create_info.format = texture->info.format;
+			image_view_create_info.subresourceRange.aspectMask = DetermineAspectMask(texture->info.format);
+			image_view_create_info.subresourceRange.baseMipLevel = 0;
+			image_view_create_info.subresourceRange.levelCount = 1;
+			image_view_create_info.subresourceRange.baseArrayLayer = 0;
+			image_view_create_info.subresourceRange.layerCount = texture->info.arrayLayers;
+
+			res = vkCreateImageView(device->device, &image_view_create_info, NULL, &texture->resolve_view);
+			VK_CHECK_RESULT(res);
+			VK_SET_OBJECT_NAME(device->device, texture->resolve_view, VK_OBJECT_TYPE_IMAGE_VIEW,
+				"MGG_Texture.resolve_view (RenderTarget id: %llu)", texture->id);
+
+		}
+
 		texture->target_view = CreateImageView(device, texture, create_info.mipLevels);
 		VK_SET_OBJECT_NAME(device->device, texture->target_view, VK_OBJECT_TYPE_IMAGE_VIEW, "MGG_Texture.target_view (RenderTarget id: %llu)", texture->id);
 
@@ -5250,6 +5378,83 @@ void MGG_Texture_Destroy(MGG_GraphicsDevice* device, MGG_Texture* texture)
 
 	if (texture->depthTexture)
 		MGG_Texture_Destroy(device, texture->depthTexture);
+
+	// If this is an externally owned texture (like an external swapchain or image wrapped in a RenderTarget2D).
+	if (texture->isExternal && texture->allocation == VK_NULL_HANDLE)
+	{
+		// Wait for the device to be idle to safely destroy views before the external caller destroys the underlying VkImage.
+		vkDeviceWaitIdle(device->device);
+
+		// Unbind it from any texture slots so they don't keep a dangling pointer to it.
+		for (int stage = 0; stage < static_cast<mgint>(MGShaderStage::Count); stage++)
+		{
+			for (int slot = 0; slot < MAX_TEXTURE_SLOTS; slot++)
+			{
+				if (device->textures[stage][slot] == texture)
+				{
+					MGG_GraphicsDevice_SetTexture(device, static_cast<MGShaderStage>(stage), slot, nullptr);
+				}
+			}
+		}
+
+		if (texture->isTarget)
+		{
+			// If the texture is still bound to a render target,
+			// prevent it from keeping a dangling pointer to it.
+			bool is_bound = false;
+			for (auto& target : device->targets.targets)
+			{
+				if (target == texture)
+				{
+					is_bound = true;
+					target = nullptr;
+				}
+			}
+
+			if (is_bound)
+			{
+				// End the pass that renders to it, and rebind the backbuffer.
+				MGVK_EndRenderPass(device, device->frames[device->frameIndex].commandBuffer);
+				MGG_GraphicsDevice_SetRenderTargets(device, nullptr, nullptr, 0);
+			}
+
+			MGVK_DestroyPipelines(device, [texture](const MGVK_PipelineState& s)
+				{
+					for (int i = 0; i < s.targets->set.numTargets; i++)
+					{
+						if (s.targets->set.targets[i] == texture)
+						{
+							return true;
+						}
+					}
+					return false;
+				});
+
+			MGVK_DestroyTargetSets(device, [texture](const MGVK_TargetSetCache* s)
+				{
+					for (int i = 0; i < s->set.numTargets; i++)
+					{
+						if (s->set.targets[i] == texture)
+						{
+							return true;
+						}
+					}
+					return false;
+				});
+		}
+
+		if (texture->target_view != VK_NULL_HANDLE)
+		{
+			vkDestroyImageView(device->device, texture->target_view, nullptr);
+		}
+		if (texture->view != VK_NULL_HANDLE)
+		{
+			vkDestroyImageView(device->device, texture->view, nullptr);
+		}
+
+		delete texture;
+		return;
+	}
 
 	// Queue the texture for later destruction.
 	device->destroyTextures.push(texture);
@@ -5360,7 +5565,7 @@ void MGG_Texture_GetData(MGG_GraphicsDevice* device, MGG_Texture* texture, mgint
 {
 	assert(device != nullptr);
 	assert(texture != nullptr);
-    
+
 	MGVK_ClampAndValidateTextureRegion(texture, level, slice, x, y, z, width, height, depth);
 
 	assert(data != nullptr);
@@ -5752,7 +5957,7 @@ void MGG_OcclusionQuery_End(MGG_GraphicsDevice* device, MGG_OcclusionQuery* quer
     VkFence fence;
     VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
     VK_CHECK_RESULT(vkCreateFence(device->device, &fenceInfo, nullptr, &fence));
-    
+
     VkSubmitInfo submitInfo = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &frame.commandBuffer;
@@ -5816,4 +6021,115 @@ mgbyte MGG_OcclusionQuery_GetResult(MGG_GraphicsDevice* device, MGG_OcclusionQue
 		pixelCount = 0;
 		return false; // Return false indicating the result is not available.
 	}
+}
+
+MGG_Texture* MGG_RenderTarget_WrapNativeHandle(
+	MGG_GraphicsDevice* device,
+	void* nativeHandle,
+	MGSurfaceFormat format,
+	mgint width,
+	mgint height,
+	MGDepthFormat depthFormat,
+	mgint multiSampleCount,
+	mgbyte externalPresentation)
+{
+	assert(device != nullptr);
+	assert(nativeHandle != nullptr);
+	assert(width > 0);
+	assert(height > 0);
+
+	auto texture = new MGG_Texture();
+	texture->isTarget = true;
+	texture->isExternal = true; // Marks as externally owned. Prevents image/memory destruction.
+	texture->type = MGTextureType::_2D;
+	texture->format = format;
+	texture->id = ++device->currentTextureId;
+	texture->multiSampleCount = multiSampleCount;
+	texture->usage = MGRenderTargetUsage::DiscardContents;
+
+	// Set the externally-owned VkImage. We don't allocate memory.
+	texture->image = static_cast<VkImage>(nativeHandle);
+	texture->allocation = VK_NULL_HANDLE; // We don't own the image. Prevents us from trying to free image memory.
+
+	// Populate VkImageCreateInfo for view creation.
+	VkImageCreateInfo& create_info = texture->info;
+	create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+	create_info.imageType = ToVkImageType(texture->type);
+	create_info.flags = ToVkImageCreateFlags(texture->type);
+	create_info.format = ToVkFormat(format);
+	create_info.extent.width = width;
+	create_info.extent.height = height;
+	create_info.extent.depth = 1;
+	create_info.mipLevels = 1;
+	create_info.arrayLayers = 1;
+	create_info.samples = ToVkSampleCount(multiSampleCount);
+	create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+	create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+	// External presentation surfaces (OpenXR swapchains, etc.) should have COLOR_ATTACHMENT_OPTIMAL.
+	// Otherwise, set layout for normal shader sampling, as in standard RenderTarget2D.
+	VkImageLayout layout = externalPresentation
+		? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+		: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	texture->layouts[0] = layout;
+	texture->optimal_layout = layout;
+
+	// Create image view for shader sampling.
+	texture->view = CreateImageView(device, texture, 1);
+	VK_SET_OBJECT_NAME(device->device,
+		texture->view,
+		VK_OBJECT_TYPE_IMAGE_VIEW,
+		"MGG_Texture.view (External RenderTarget id: %llu)",
+		texture->id);
+
+	// Create image view for render target.
+	texture->target_view = CreateImageView(device, texture, 1);
+	VK_SET_OBJECT_NAME(device->device,
+		texture->target_view,
+		VK_OBJECT_TYPE_IMAGE_VIEW,
+		"MGG_Texture.target_view (External RenderTarget id: %llu)",
+		texture->id);
+
+	// Create depth buffer if requested (owned by this texture wrapper).
+	if (depthFormat != MGDepthFormat::None)
+	{
+		texture->depthFormat = depthFormat;
+		texture->depthTexture = CreateDepthTexture(device, ToVkFormat(depthFormat), width, height, multiSampleCount);
+
+		VK_SET_OBJECT_NAME(device->device,
+			texture->depthTexture->image,
+			VK_OBJECT_TYPE_IMAGE,
+			"MGG_Texture.depthTexture (External RenderTarget id: %llu)",
+			texture->id);
+
+		texture->depthTexture->target_view = CreateImageView(device,
+			texture->depthTexture,
+			1);
+
+		VK_SET_OBJECT_NAME(device->device,
+			texture->depthTexture->target_view,
+			VK_OBJECT_TYPE_IMAGE_VIEW,
+			"MGG_Texture.depthTexture.target_view (External RenderTarget id: %llu)",
+			texture->id);
+	}
+
+	return texture;
+}
+
+MG_EXPORT void MGG_GraphicsDevice_GetNativeHandles(const MGG_GraphicsDevice* device, MGP_NativeGraphicsHandles* handles)
+{
+	if (!device || !handles)
+	{
+		return;
+	}
+
+	handles->Backend          = MGGraphicsBackend::Vulkan;
+	handles->Instance         = device->instance;
+	handles->PhysicalDevice   = device->physicalDevice;
+	handles->LogicalDevice    = device->device;
+	handles->Queue            = static_cast<void*>(device->queue);
+	handles->QueueFamilyIndex = static_cast<mgint>(device->graphicsQueueFamily);
+	handles->QueueIndex       = 0;
 }
