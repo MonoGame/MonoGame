@@ -9,7 +9,8 @@ concurrency:
 env:
   DotnetVersion: 9.0.314
   DotnetPackagesVersion: 10.0.404
-  XCodeVersion: 27.2
+  XCodeVersion: 26.3
+  XCodePackagesVersion: 27.2
   
 jobs:
   build:
@@ -339,7 +340,7 @@ jobs:
           - os: windows-2022
             platform: windows
             workloads: android ios wasm-tools
-          - os: macos-latest
+          - os: xcode-27
             platform: macos
             workloads: ios wasm-tools
       fail-fast: false
@@ -377,7 +378,7 @@ jobs:
         uses: maxim-lobanov/setup-xcode@v1
         if: runner.os == 'macos'
         with:
-          xcode-version: '${{ env.XCodeVersion }}'
+          xcode-version: '${{ env.XCodePackagesVersion }}'
 
       - name: Install Fonts
         uses: monogame/monogame-actions/install-fonts@v1
