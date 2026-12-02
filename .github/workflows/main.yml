@@ -9,7 +9,7 @@ concurrency:
 env:
   DotnetVersion: 9.0.314
   DotnetPackagesVersion: 10.0.404
-  XCodeVersion: 26.3
+  XCodeVersion: 27.2
   
 jobs:
   build:
@@ -96,7 +96,7 @@ jobs:
 
       - name: Add msbuild to PATH
         if: runner.os == 'Windows'
-        uses: microsoft/setup-msbuild@v1.0.2
+        uses: microsoft/setup-msbuild@v3
 
       - name: Setup Premake5
         uses: abel0b/setup-premake@v2.4
@@ -338,7 +338,7 @@ jobs:
         include:
           - os: windows-2022
             platform: windows
-            workloads: android wasm-tools
+            workloads: android ios wasm-tools
           - os: macos-26
             platform: macos
             workloads: ios wasm-tools
@@ -519,7 +519,7 @@ jobs:
           path: tests-desktopvk
 
       - name: Download tests-desktopgl4-${{ matrix.platform }}
-        if: runner.arch != 'ARM64'
+        if: runner.os != 'Linux' || runner.arch != 'ARM64'
         uses: actions/download-artifact@v8
         with:
           name: tests-desktopgl4-${{ matrix.platform }}
@@ -642,7 +642,7 @@ jobs:
 
       # Run GL4 tests in separate groups.
       - name: Run DesktopGL4 Graphics Smoke Tests
-        if: ${{ !cancelled() && runner.arch != 'ARM64' && (runner.environment != 'github-hosted' || runner.os != 'Windows') }}
+        if: ${{ !cancelled() && (runner.os != 'Linux' || runner.arch != 'ARM64') && (runner.environment != 'github-hosted' || runner.os != 'Windows') }}
         run: ${{matrix.prefix}} dotnet MonoGame.Tests.dll --where="Category == GraphicsSmoke" --timeout=120000
         timeout-minutes: 5
         env:
@@ -650,7 +650,7 @@ jobs:
         working-directory: tests-desktopgl4
 
       - name: Run DesktopGL4 Storage Tests
-        if: ${{ !cancelled() && runner.arch != 'ARM64' }}
+        if: ${{ !cancelled() && (runner.os != 'Linux' || runner.arch != 'ARM64') }}
         run: dotnet MonoGame.Tests.dll --where="Category == Storage" --timeout=300000
         env:
           CI: true
