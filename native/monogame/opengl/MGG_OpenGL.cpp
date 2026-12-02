@@ -719,7 +719,7 @@ namespace
         return fragmentOutputMask;
     }
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
     void ReplaceText(std::string& src, const std::string& from, const std::string& to)
     {
         size_t pos = 0;
@@ -979,6 +979,26 @@ namespace
 
         device->context.functions.AttachShader(program->handle, vertexShader->handle);
         device->context.functions.AttachShader(program->handle, pixelShader->handle);
+
+#if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+        if (program->fragmentOutputMask != 0u)
+        {
+            // GLSL 1.50 assigns output slots before linking. WebGL2 declares them with layout(location).
+            const PFNGLBINDFRAGDATALOCATIONPROC bindFragDataLocation = reinterpret_cast<PFNGLBINDFRAGDATALOCATIONPROC>(
+                SDL_GL_GetProcAddress("glBindFragDataLocation"));
+            if (bindFragDataLocation == nullptr)
+                MGGL_FAIL("OpenGL fragment output binding failed", "glBindFragDataLocation is unavailable");
+
+            for (GLuint index = 0; index < 8; ++index)
+            {
+                if ((program->fragmentOutputMask & (1u << index)) != 0u)
+                {
+                    const std::string output = "FragOutput" + std::to_string(index);
+                    bindFragDataLocation(program->handle, index, output.c_str());
+                }
+            }
+        }
+#endif
 
         device->context.functions.LinkProgram(program->handle);
 
@@ -4505,29 +4525,70 @@ MGG_Shader* MGG_Shader_Create(MGG_GraphicsDevice* device, MGShaderStage stage, m
     const GLchar* source = shader->source.c_str();
     GLint sourceLength = static_cast<GLint>(shader->source.size());
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
     std::string shaderSource = shader->source;
 
-    // GLSL 1.50 compatibility adjustments for macOS
-    // https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.1.50.pdf
-    //  - 'attribute' in vertex stage is deprecated, replaced with 'in' (p. 37)
-    //  - 'varying' in vertex stage is deprecated, replaced with 'out' (p. 37)
-    //  - 'varying' in fragment stage is deprecated, replaced with 'in' (p. 38)
-    //  - 'gl_FragColor' is deprecated, replaced with a user defined output variable (p. 78)
-    //  - 'texture2D' is deprected, replaced with 'texture' (p. 106)
+    // TODO: GLSL 1.50 compatibiltiy adjustments for macOS and
+    //       GLSL ES 3.00 compatibility adjustments for WebGL2
+    //       We should be able to replace this once the new shader
+    //       system is completed.
+    // References:
+    //  - https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.1.50.pdf
+    //  - https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf
+    //  - https://registry.khronos.org/webgl/specs/latest/2.0/#Extension_Functionality_Moved_to_Core_in_WebGL_2.0
+    //
+    // Changes:
+    //  - 'attribute' is replaced with vertex 'in'
+    //  - 'varying' is replaced with vertex 'out' and fragment 'in'
+    //  - 'gl_FragColor' and 'gl_FragData' are replaced with declared 'out' variables
+    //  - 'gl_FragDepthEXT' is replaced with 'gl_FragDepth'
+    //  - 'texture2D' and 'textureCube' are replaced with 'texture'
+    //  - 'texture2DProj' is replaced with 'textureProj'
+    //  - 'texture2DLod' and 'textureCubeLod' are replaced with 'textureLod'
+    //  - '#version 300 es' is required for GLSL ES 3.00
+    //  - 'layout(location = N)' assigns the fragment output slot
+    //  - 'GL_OES_standard_derivatives' is removed because derivatives are built in
+    ReplaceText(shaderSource, "#version 110\r\n", "");
+    ReplaceText(shaderSource, "#version 110\n", "");
+    ReplaceText(shaderSource, "#extension GL_OES_standard_derivatives : enable", "");
+    ReplaceText(shaderSource, "texture2DProj(", "textureProj(");
+    ReplaceText(shaderSource, "texture2DLod(", "textureLod(");
+    ReplaceText(shaderSource, "textureCubeLod(", "textureLod(");
     ReplaceText(shaderSource, "texture2D(", "texture(");
+    ReplaceText(shaderSource, "textureCube(", "texture(");
+
+#if defined(__EMSCRIPTEN__)
+    std::string header = "#version 300 es\n";
+#else
+    std::string header = "#version 150 core\n";
+#endif
     if (stage == MGShaderStage::Vertex)
     {
         ReplaceText(shaderSource, "attribute ", "in ");
         ReplaceText(shaderSource, "varying ", "out ");
-        shaderSource.insert(0, "#version 150 core\n");
     }
     else
     {
         ReplaceText(shaderSource, "varying ", "in ");
-        ReplaceText(shaderSource, "gl_FragColor", "FragColor");
-        shaderSource.insert(0, "#version 150 core\nout vec4 FragColor;\n");
+        ReplaceText(shaderSource, "gl_FragDepthEXT", "gl_FragDepth");
+        ReplaceText(shaderSource, "gl_FragColor", "FragOutput0");
+        for (uint32_t index = 0; index < 8; ++index)
+        {
+            if ((shader->fragmentOutputMask & (1u << index)) == 0u)
+                continue;
+
+            const std::string location = std::to_string(index);
+            const std::string output = "FragOutput" + location;
+            ReplaceText(shaderSource, "gl_FragData[" + location + "]", output);
+#if defined(__EMSCRIPTEN__)
+            header += "layout(location = " + location + ") out mediump vec4 " + output + ";\n";
+#else
+            header += "out vec4 " + output + ";\n";
+#endif
+        }
     }
+
+    shaderSource.insert(0, header);
     source = shaderSource.c_str();
     sourceLength = static_cast<GLint>(shaderSource.size());
 #endif
