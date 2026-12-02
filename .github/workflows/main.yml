@@ -21,7 +21,7 @@ jobs:
           - os: windows-2022
             platform: windows
             shell: pwsh
-          - os: macos-26
+          - os: macos-latest
             platform: macos
             shell: bash
           - os: ubuntu-24.04
@@ -213,7 +213,7 @@ jobs:
         include:
           - os: windows-2022
             platform: windows
-          - os: macos-26
+          - os: macos-latest
             platform: macos
           - os: ubuntu-24.04
             platform: linux
@@ -339,7 +339,7 @@ jobs:
           - os: windows-2022
             platform: windows
             workloads: android ios wasm-tools
-          - os: macos-26
+          - os: macos-latest
             platform: macos
             workloads: ios wasm-tools
       fail-fast: false
