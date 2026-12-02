@@ -160,7 +160,7 @@ MGM_AudioDecoder* MGM_AudioDecoder_TryCreate_Ogg(const uint8_t* signature)
 
 struct MGM_AudioDecoder_Mp3 : MGM_AudioDecoder
 {
-	mp3dec_ex_t* _mp3d;
+	mp3dec_ex_t* _mp3d = nullptr;
 	int16_t* _buffer = nullptr;
 	int _sizeInSamples = 0;
 
