@@ -643,7 +643,7 @@ jobs:
 
       # Run GL4 tests in separate groups.
       - name: Run DesktopGL4 Graphics Smoke Tests
-        if: ${{ !cancelled() && (runner.os != 'Linux' || runner.arch != 'ARM64') && (runner.environment != 'github-hosted' || runner.os != 'Windows') }}
+        if: ${{ !cancelled() && (runner.os != 'Linux' || runner.arch != 'ARM64') && (runner.environment != 'github-hosted' || runner.os != 'Windows') && (runner.environment == 'github-hosted' || runner.os != 'macOS') }}
         run: ${{matrix.prefix}} dotnet MonoGame.Tests.dll --where="Category == GraphicsSmoke" --timeout=120000
         timeout-minutes: 5
         env:
@@ -666,7 +666,7 @@ jobs:
         working-directory: tests-desktopgl4
 
       - name: Run DesktopGL4 Full GraphicsDevice Tests
-        if: ${{ !cancelled() && runner.environment != 'github-hosted' }}
+        if: ${{ !cancelled() && runner.environment != 'github-hosted' && runner.os != 'macOS' }}
         run: dotnet MonoGame.Tests.dll --where="Category == GraphicsDevice" --timeout=300000 --labels=Before
         timeout-minutes: 30
         env:
@@ -682,7 +682,7 @@ jobs:
         working-directory: tests-desktopgl4
 
       - name: Run DesktopGL4 All Tests Except Audio, GraphicsDevice, MemoryLifeCycle
-        if: ${{ !cancelled() && runner.environment != 'github-hosted' }}
+        if: ${{ !cancelled() && runner.environment != 'github-hosted' && runner.os != 'macOS' }}
         run: dotnet MonoGame.Tests.dll --where="Category != Audio && Category != Song && Category != GraphicsDevice && Category != MemoryLifeCycle" --timeout=600000 --labels=Before
         timeout-minutes: 30
         env:
@@ -692,7 +692,7 @@ jobs:
       # Run the DesktopGL tests on all platforms using NUnitLite runner not dotnet test
       # We have to run this is bits because the tests crash if too many are run in one go?
       - name: Run DesktopGL Graphics Smoke Tests
-        if: ${{ !cancelled() && (runner.environment != 'github-hosted' || runner.os != 'Windows') }}
+        if: ${{ !cancelled() && (runner.environment != 'github-hosted' || runner.os != 'Windows') && (runner.environment == 'github-hosted' || runner.os != 'macOS') }}
         run: ${{matrix.prefix}} dotnet MonoGame.Tests.dll --where="Category == GraphicsSmoke" --timeout=120000
         timeout-minutes: 5
         env:

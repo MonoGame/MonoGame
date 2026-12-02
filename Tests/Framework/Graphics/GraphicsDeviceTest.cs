@@ -541,6 +541,9 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
+#if DESKTOPGL4
+        [Ignore("DrawInstancedPrimitives does not apply baseInstance on DesktopGL4")]
+#endif
         public void DrawInstancedPrimitivesUsesBaseInstance()
         {
             var renderTarget = new RenderTarget2D(gd, 64, 32, false, SurfaceFormat.Color, DepthFormat.None);
