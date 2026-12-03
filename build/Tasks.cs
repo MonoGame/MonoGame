@@ -64,10 +64,9 @@ public sealed class TestTask : FrostingTask<BuildContext> { }
 [TaskName("TestNuGet")]
 [IsDependentOn(typeof(TestNuGetSetupTask))]
 [IsDependentOn(typeof(TestDesktopGLTask))]
+[IsDependentOn(typeof(TestDesktopGL4Task))]
 [IsDependentOn(typeof(TestWindowsDXTask))]
-// TODO: Enable this once the WebGL2 templates are merged
-//       otherwise the task will always fail
-// [IsDependentOn(typeof(TestWebTask))]
+[IsDependentOn(typeof(TestWebTask))]
 [IsDependentOn(typeof(TestAndroidTask))]
 [IsDependentOn(typeof(TestiOSTask))]
 [IsDependentOn(typeof(TestBlank2DStarterKitTask))]
