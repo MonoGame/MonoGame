@@ -1442,11 +1442,13 @@ namespace MonoGame.Tests.ContentPipeline
                     holderEnteredPoolA.Wait(TimeSpan.FromSeconds(4));
                     var fullLevelPath = Path.Combine(context.ProjectDirectory, "level.txt");
                     var extRef = new ExternalReference<TextContent>(fullLevelPath, input.ContentIdentity);
+
                     var built = context.BuildAsset<TextContent, string>(
                         extRef,
                         new ScriptedImporter { Script = "level_imp" },
                         new ScriptedProcessor { ConcurrencyLimit = 0, Script = "level_fanout" },
                         assetName: "shared_level_out");
+
                     return $"SCENE:{built.Filename}";
                 };
 
@@ -1481,6 +1483,232 @@ namespace MonoGame.Tests.ContentPipeline
                 ScriptedImporter.OnImport.Clear();
                 ScriptedProcessor.Scripts.Clear();
             }
+        }
+
+        [Test]
+        public void InterruptedBuild_CacheFlushedMidBuild_NextRunSkipsFinishedContent()
+        {
+            ScriptedProcessor.Scripts.Clear();
+            using var releaseStuck = new ManualResetEventSlim(false);
+            var processedFiles = new System.Collections.Concurrent.ConcurrentBag<string>();
+
+            try
+            {
+                ScriptedProcessor.Scripts["record"] = (input, _) =>
+                {
+                    processedFiles.Add(Path.GetFileName(input.ContentIdentity.SourceFilename));
+
+                    return input.Text;
+                };
+
+                ScriptedProcessor.Scripts["stuck"] = (input, _) =>
+                {
+                    Assert.IsTrue(releaseStuck.Wait(TimeSpan.FromSeconds(10)));
+
+                    processedFiles.Add(Path.GetFileName(input.ContentIdentity.SourceFilename));
+
+                    return input.Text;
+                };
+
+                using var workspace = new TempWorkspace();
+                for (var i = 0; i < 4; i++)
+                {
+                    workspace.WriteSourceFile($"done_{i}.txt", $"done-{i}");
+                }
+
+                workspace.WriteSourceFile("stuck_0.txt", "stuck-0");
+                workspace.WriteSourceFile("stuck_1.txt", "stuck-1");
+
+                TestContentBuilder CreateBuilder() => new(() =>
+                {
+                    var collection = new ContentCollection();
+                    collection.Include<WildcardRule>(
+                        "done_*.txt",
+                        () => new TextImporter(),
+                        () => new ScriptedProcessor { ConcurrencyLimit = 0, Script = "record" });
+                    collection.Include<WildcardRule>(
+                        "stuck_*.txt",
+                        () => new TextImporter(),
+                        () => new ScriptedProcessor { ConcurrencyLimit = 0, Script = "stuck" });
+
+                    return collection;
+                });
+
+                var firstBuilder = CreateBuilder();
+                var firstBuild = Task.Run(() => workspace.RunBuilder(firstBuilder, maxDegreeOfParallelism: 8));
+
+                var allDoneCached = SpinWait.SpinUntil(() =>
+                    {
+                        for (var i = 0; i < 4; i++)
+                        {
+                            if (firstBuilder.ContentCache.ReadContentFileCache(firstBuilder, $"Content/done_{i}.xnb") == null)
+                            {
+                                return false;
+                            }
+                        }
+
+                        return true;
+                    },
+                    TimeSpan.FromSeconds(10));
+
+                Assert.IsTrue(allDoneCached, "The done_*.txt files did not finish building.");
+
+                // Simulate Ctrl+C while the stuck_*.txt files are still building.
+                firstBuilder.FlushCacheOnInterrupt();
+
+                var cacheFilePath = Path.Combine(workspace.IntermediateDirectory, "cache.yaml");
+                var interruptedCache = File.ReadAllText(cacheFilePath);
+
+                for (var i = 0; i < 4; i++)
+                {
+                    StringAssert.Contains($"done_{i}.xnb", interruptedCache);
+                }
+
+                StringAssert.DoesNotContain("stuck_", interruptedCache);
+
+                releaseStuck.Set();
+
+                Assert.IsTrue(firstBuild.Wait(TimeSpan.FromSeconds(10)));
+
+                // The process would have terminated right after the interrupt flush, so restore the cache it left behind.
+                File.WriteAllText(cacheFilePath, interruptedCache);
+
+                processedFiles.Clear();
+
+                Assert.IsTrue(workspace.RunBuilder(CreateBuilder(), maxDegreeOfParallelism: 8));
+
+                CollectionAssert.AreEquivalent(new[] { "stuck_0.txt", "stuck_1.txt" }, processedFiles);
+            }
+            finally
+            {
+                releaseStuck.Set();
+                ScriptedProcessor.Scripts.Clear();
+            }
+        }
+
+        [Test]
+        public void InterruptedBuild_ConcurrentCacheFlushesWhileContentIsCached_AllSucceed()
+        {
+            using var workspace = new TempWorkspace();
+            workspace.WriteSourceFile("seed.txt", "seed");
+
+            Func<IContentCollection> collectionFactory = () =>
+            {
+                var collection = new ContentCollection();
+                collection.Include("seed.txt", new TextImporter(), new TextProcessor());
+
+                return collection;
+            };
+
+            var builder = new TestContentBuilder(collectionFactory);
+
+            Assert.IsTrue(workspace.RunBuilder(builder, maxDegreeOfParallelism: 1));
+
+            var contentInfo = new ContentInfo("Content", true, new TextImporter(), new TextProcessor());
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+
+            // Interrupt flushes can race with the end-of-build flush and with content still being cached.
+            Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+            {
+                try
+                {
+                    if (i % 2 == 0)
+                    {
+                        builder.ContentCache.FlushCache(builder);
+                    }
+                    else
+                    {
+                        var fileCache = builder.ContentCache.CreateContentFileCache(builder, contentInfo);
+                        builder.ContentCache.WriteContentFileCache(builder, $"Content/extra_{i:D2}.xnb", fileCache);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Enqueue(ex);
+                }
+            });
+
+            builder.ContentCache.FlushCache(builder);
+
+            Assert.IsEmpty(errors, string.Join(Environment.NewLine, errors));
+
+            var reloaded = new TestContentBuilder(collectionFactory)
+            {
+                Parameters = builder.Parameters,
+            };
+            reloaded.ContentCache.LoadCache(reloaded);
+
+            Assert.IsNotNull(reloaded.ContentCache.ReadContentFileCache(reloaded, "Content/seed.xnb"));
+
+            for (var i = 1; i < 64; i += 2)
+            {
+                Assert.IsNotNull(reloaded.ContentCache.ReadContentFileCache(reloaded, $"Content/extra_{i:D2}.xnb"));
+            }
+
+            CollectionAssert.IsEmpty(Directory.GetFiles(workspace.IntermediateDirectory, "cache.yaml.*.tmp"));
+        }
+
+        [Test]
+        public void InterruptedBuild_ExceptionEscapingBatch_FlushesCacheAndSkipsCleanCache()
+        {
+            using var workspace = new TempWorkspace();
+            workspace.WriteSourceFile("keep_me.txt", "keep");
+            workspace.WriteSourceFile("item_a.txt", "a");
+            workspace.WriteSourceFile("item_b.txt", "b");
+
+            var seedBuilder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include("keep_me.txt", new TextImporter(), new TextProcessor());
+
+                return collection;
+            });
+
+            Assert.IsTrue(workspace.RunBuilder(seedBuilder, maxDegreeOfParallelism: 1));
+
+            var keepMeOutput = Path.Combine(workspace.OutputDirectory, "Content/keep_me.xnb").Sanitize();
+
+            Assert.IsTrue(File.Exists(keepMeOutput));
+
+            // keep_me.txt isn't part of this run, so a CleanCache would delete its output.
+            var builder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include<WildcardRule>("item_*.txt",
+                    () => new TextImporter(),
+                    () => new TextProcessor());
+
+                return collection;
+            })
+            {
+                Logger = new ThrowOnSecondFileLogger(),
+            };
+
+            // With one worker, the first item finishes and the second one throws out of the batch.
+            Assert.Throws<AggregateException>(() => workspace.RunBuilder(builder, maxDegreeOfParallelism: 1));
+
+            // No item failed, so only the exception can be what skipped CleanCache.
+            Assert.AreEqual(0u, builder.FailedToBuild);
+            Assert.IsTrue(File.Exists(keepMeOutput), "CleanCache ran even though the batch was cut short.");
+
+            var reloaded = new TestContentBuilder(() => new ContentCollection())
+            {
+                Parameters = builder.Parameters,
+            };
+            reloaded.ContentCache.LoadCache(reloaded);
+
+            Assert.IsNotNull(reloaded.ContentCache.ReadContentFileCache(reloaded, "Content/keep_me.xnb"));
+
+            var finishedItems = 0;
+            foreach (var item in new[] { "Content/item_a.xnb", "Content/item_b.xnb" })
+            {
+                if (reloaded.ContentCache.ReadContentFileCache(reloaded, item) != null)
+                {
+                    finishedItems++;
+                }
+            }
+
+            Assert.AreEqual(1, finishedItems, "The item that finished before the exception was not saved to the cache.");
         }
 
         [Test]

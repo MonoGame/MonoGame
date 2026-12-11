@@ -11,6 +11,7 @@ class ContentCache : IContentCache
     private const string CacheFileName = "cache.yaml";
 
     private readonly object _cacheLock = new();
+    private readonly object _flushLock = new();
     private Dictionary<string, ContentFileCache> _cache = [];
     private readonly HashSet<string> _unusedOutputs = [];
 
@@ -59,20 +60,28 @@ class ContentCache : IContentCache
             Directory.CreateDirectory(dirPath);
         }
 
-        string text;
-        lock (_cacheLock)
+        // This may be triggered while the flush is already running at the end of a build.
+        lock (_flushLock)
         {
-            var sortedCache = new SortedDictionary<string, ContentFileCache>(StringComparer.Ordinal);
-            foreach (var (key, fileCache) in _cache)
+            string text;
+            lock (_cacheLock)
             {
-                fileCache.EnsureDeterministicOrder();
-                sortedCache[key] = fileCache;
+                var sortedCache = new SortedDictionary<string, ContentFileCache>(StringComparer.Ordinal);
+                foreach (var (key, fileCache) in _cache)
+                {
+                    fileCache.EnsureDeterministicOrder();
+                    sortedCache[key] = fileCache;
+                }
+
+                text = ContentBuilderHelper.Serializer.Serialize(sortedCache);
             }
 
-            text = ContentBuilderHelper.Serializer.Serialize(sortedCache);
-        }
+            // Write to a temporary file first, so a process killed mid-write can't leave a truncated cache behind.
+            var tempFilePath = $"{cacheFilePath}.{DateTime.UtcNow:yyyyMMdd_HHmmssfff}.tmp";
 
-        File.WriteAllText(cacheFilePath, text);
+            File.WriteAllText(tempFilePath, text);
+            File.Move(tempFilePath, cacheFilePath, overwrite: true);
+        }
     }
 
     public IContentFileCache CreateContentFileCache(ContentBuilder builder, ContentInfo info) => new ContentFileCache
@@ -128,22 +137,26 @@ class ContentCache : IContentCache
 
     public void CleanCache(ContentBuilder builder)
     {
-        foreach (var outputPath in _unusedOutputs)
+        // Locked so an interrupt-triggered FlushCache can't enumerate the cache while it's being modified.
+        lock (_cacheLock)
         {
-            _cache.Remove(outputPath);
-        }
-
-        foreach (var outputPath in _unusedOutputs)
-        {
-            var outputFilePath = Path.Combine(builder.Parameters.RootedOutputDirectory, outputPath);
-            if (!IsOutputUsed(outputPath) && File.Exists(outputFilePath))
+            foreach (var outputPath in _unusedOutputs)
             {
-                builder.Logger.Log("Deleting: " + outputPath);
-                File.Delete(outputFilePath);
+                _cache.Remove(outputPath);
             }
-        }
 
-        _unusedOutputs.Clear();
+            foreach (var outputPath in _unusedOutputs)
+            {
+                var outputFilePath = Path.Combine(builder.Parameters.RootedOutputDirectory, outputPath);
+                if (!IsOutputUsed(outputPath) && File.Exists(outputFilePath))
+                {
+                    builder.Logger.Log("Deleting: " + outputPath);
+                    File.Delete(outputFilePath);
+                }
+            }
+
+            _unusedOutputs.Clear();
+        }
     }
 
     private bool IsOutputUsed(string outputPathToCheck)

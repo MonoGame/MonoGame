@@ -106,6 +106,24 @@ internal sealed class TestContentBuilder(Func<IContentCollection> factory) : Con
     public override IContentCollection GetContentCollection() => factory();
 }
 
+/// <summary>
+/// Throws when the second file starts building, standing in for an unexpected exception that escapes the build batch.
+/// </summary>
+internal sealed class ThrowOnSecondFileLogger : TestContentBuildLogger
+{
+    private int _pushedFiles;
+
+    public override void PushFile(string filename)
+    {
+        if (Interlocked.Increment(ref _pushedFiles) == 2)
+        {
+            throw new InvalidOperationException("Simulated unexpected failure.");
+        }
+
+        base.PushFile(filename);
+    }
+}
+
 public sealed class TextContent(string text, ContentIdentity identity) : ContentItem
 {
     public string Text { get; } = text;

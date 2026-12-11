@@ -3,7 +3,9 @@
 // file 'LICENSE.txt', which is part of this source code package.
 
 using System.Collections;
+using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework.Content.Pipeline;
 using Microsoft.Xna.Framework.Content.Pipeline.Serialization.Compiler;
 using MonoGame.Framework.Content.Pipeline.Builder.Logger;
@@ -28,6 +30,51 @@ public abstract class ContentBuilder
     }
 
     private class SkipLogException() : Exception;
+
+    /// <summary>
+    /// Flushes the content cache when the build is cut short by CTRL+C, CTRL+Break, terminal shutdown
+    /// or any kin d of termination request, so that the content that was processed so far isn't rebuilt next time.
+    /// Hard kills can't be intercepted.
+    /// </summary>
+    private sealed class InterruptCacheFlush : IDisposable
+    {
+        private static readonly PosixSignal[] Signals =
+            [
+                PosixSignal.SIGINT,
+                PosixSignal.SIGQUIT,
+                PosixSignal.SIGHUP,
+                PosixSignal.SIGTERM,
+            ];
+
+        private readonly List<PosixSignalRegistration> _registrations = [];
+
+        public InterruptCacheFlush(ContentBuilder builder)
+        {
+            foreach (var signal in Signals)
+            {
+                try
+                {
+                    _registrations.Add(PosixSignalRegistration.Create(signal, _ => builder.FlushCacheOnInterrupt()));
+                }
+                catch (PlatformNotSupportedException)
+                {
+                    Debug.WriteLine($"{signal} signal doesn't exist on this platform.");
+                }
+                catch (IOException ex)
+                {
+                    Trace.TraceWarning($"Encountered error while attempting to register signal handler: {ex}");
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var registration in _registrations)
+            {
+                registration.Dispose();
+            }
+        }
+    }
 
     internal static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
@@ -496,16 +543,25 @@ public abstract class ContentBuilder
             }
         }
 
-        Coordinator.RunBatch(contentToBuild, Parameters.MaxDegreeOfParallelism, item =>
+        // Registered after LoadCache, so an early interrupt can't overwrite the cache file with an empty cache.
+        using var interruptCacheFlush = new InterruptCacheFlush(this);
+        try
         {
-            BuildAndWriteContent(item.RelativeSrcPath, item.ContentInfo);
-        });
+            Coordinator.RunBatch(contentToBuild, Parameters.MaxDegreeOfParallelism, item =>
+            {
+                BuildAndWriteContent(item.RelativeSrcPath, item.ContentInfo);
+            });
 
-        if (!Parameters.SkipClean && FailedToBuild == 0)
-        {
-            ContentCache.CleanCache(this);
+            // Skipped if the batch throws, since content that was never visited would look unused and get deleted.
+            if (!Parameters.SkipClean && FailedToBuild == 0)
+            {
+                ContentCache.CleanCache(this);
+            }
         }
-        ContentCache.FlushCache(this);
+        finally
+        {
+            ContentCache.FlushCache(this);
+        }
 
         Logger.Log("Content Builder Finished");
         Logger.Indent();
@@ -513,6 +569,23 @@ public abstract class ContentBuilder
         Logger.Unindent();
 
         return FailedToBuild == 0;
+    }
+
+    /// <summary>
+    /// Saves the content cache when the build is interrupted. Only content that has finished building is in the cache,
+    /// so this is safe to call while other content is still building.
+    /// </summary>
+    internal void FlushCacheOnInterrupt()
+    {
+        try
+        {
+            Logger.Log(LogLevel.Warning, "Build interrupted, saving the content cache.");
+            ContentCache.FlushCache(this);
+        }
+        catch (Exception ex)
+        {
+            Logger.Log(LogLevel.Error, $"Failed to save the content cache: {ex}");
+        }
     }
 
     private void RunServer()
