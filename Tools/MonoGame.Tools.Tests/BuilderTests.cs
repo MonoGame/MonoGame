@@ -76,7 +76,7 @@ namespace MonoGame.Tests.ContentPipeline
 
             var normalizedParams = new ContentBuilderParams
             {
-                MaxDegreeOfParallelism = 0
+                MaxDegreeOfParallelism = 0,
             };
             Assert.AreEqual(Environment.ProcessorCount, normalizedParams.MaxDegreeOfParallelism);
 

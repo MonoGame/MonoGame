@@ -19,8 +19,9 @@ public interface IContentCache
     /// Saves any pending content cache information to disk for the specified builder.
     /// </summary>
     /// <remarks>
-    /// Besides the end of the build, this is also called when the build is interrupted (e.g. Ctrl+C),
-    /// from a separate thread while content may still be building. Implementations must be thread-safe.
+    /// Besides the end of the build, this is also called when the build is interrupted (e.g. CTRL+C),
+    /// from a separate thread while content may still be building.
+    /// Implementations must be thread-safe.
     /// </remarks>
     /// <param name="builder">A <see cref="ContentBuilder"/> that the cache file is related to.</param>
     void FlushCache(ContentBuilder builder);

@@ -2,14 +2,12 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
-using System.Collections;
-using System.Diagnostics;
-using System.Reflection;
-using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework.Content.Pipeline;
 using Microsoft.Xna.Framework.Content.Pipeline.Serialization.Compiler;
 using MonoGame.Framework.Content.Pipeline.Builder.Logger;
 using MonoGame.Framework.Content.Pipeline.Builder.Server;
+using System.Collections;
+using System.Reflection;
 
 namespace MonoGame.Framework.Content.Pipeline.Builder;
 
@@ -30,52 +28,7 @@ public abstract class ContentBuilder
     }
 
     private class SkipLogException() : Exception;
-
-    /// <summary>
-    /// Flushes the content cache when the build is cut short by CTRL+C, CTRL+Break, terminal shutdown
-    /// or any kin d of termination request, so that the content that was processed so far isn't rebuilt next time.
-    /// Hard kills can't be intercepted.
-    /// </summary>
-    private sealed class InterruptCacheFlush : IDisposable
-    {
-        private static readonly PosixSignal[] Signals =
-            [
-                PosixSignal.SIGINT,
-                PosixSignal.SIGQUIT,
-                PosixSignal.SIGHUP,
-                PosixSignal.SIGTERM,
-            ];
-
-        private readonly List<PosixSignalRegistration> _registrations = [];
-
-        public InterruptCacheFlush(ContentBuilder builder)
-        {
-            foreach (var signal in Signals)
-            {
-                try
-                {
-                    _registrations.Add(PosixSignalRegistration.Create(signal, _ => builder.FlushCacheOnInterrupt()));
-                }
-                catch (PlatformNotSupportedException)
-                {
-                    Debug.WriteLine($"{signal} signal doesn't exist on this platform.");
-                }
-                catch (IOException ex)
-                {
-                    Trace.TraceWarning($"Encountered error while attempting to register signal handler: {ex}");
-                }
-            }
-        }
-
-        public void Dispose()
-        {
-            foreach (var registration in _registrations)
-            {
-                registration.Dispose();
-            }
-        }
-    }
-
+    
     internal static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
             ? StringComparer.OrdinalIgnoreCase
@@ -544,7 +497,7 @@ public abstract class ContentBuilder
         }
 
         // Registered after LoadCache, so an early interrupt can't overwrite the cache file with an empty cache.
-        using var interruptCacheFlush = new InterruptCacheFlush(this);
+        using var interruptCacheFlush = new InterruptCacheFlusher(this);
         try
         {
             Coordinator.RunBatch(contentToBuild, Parameters.MaxDegreeOfParallelism, item =>
