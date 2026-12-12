@@ -42,16 +42,7 @@ namespace Microsoft.Xna.Framework
 #if NATIVE
             MediaPlayer.PlatformUpdate();
 #elif DESKTOPGL || ANGLE
-            try
-            {
-                var controller = OpenALSoundController.Instance;
-                controller?.ProcessDeviceChanges();
-            }
-            catch (NoAudioHardwareException)
-            {
-                // Audio system not initialized, skip device change check
-                // Should we log this?
-            }
+            OpenALSoundController.Update();
 #endif
         }
 

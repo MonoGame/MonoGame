@@ -307,6 +307,18 @@ namespace Microsoft.Xna.Framework.Audio
                 System.Diagnostics.Debug.WriteLine($"Could not initialize device change detection: {ex.Message}");
             }
         }
+
+        /// <summary>
+        /// Called from FrameworkDispatcher.Update()
+        /// If _instance is null it will return immediately.
+        /// </summary>
+        internal static void Update()
+        {
+            if (_instance == null)
+                return;
+
+            _instance.ProcessDeviceChanges();
+        }
 #endif
 
         /// <summary>
