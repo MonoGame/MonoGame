@@ -12,7 +12,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     [ContentImporter(".fbx", DisplayName = "Fbx Importer - MonoGame", DefaultProcessor = "ModelProcessor")]
     public class FbxImporter : ContentImporter<NodeContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="FbxImporter"/>.
+        /// </summary>
+        public FbxImporter()
+        {
+            if (GetType() == typeof(FbxImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <summary>
         /// If true, the custom axis up direction of the FBX model will be ignored.

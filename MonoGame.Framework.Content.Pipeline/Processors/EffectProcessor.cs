@@ -14,7 +14,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors;
 [ContentProcessor(DisplayName = "Effect - MonoGame")]
 public class EffectProcessor : ContentProcessor<EffectContent, CompiledEffectContent>
 {
-    public override ushort ConcurrencyLimit { get; set; } = 0;
+    /// <summary>
+    /// Initializes a new instance of <see cref="EffectProcessor"/>.
+    /// </summary>
+    public EffectProcessor()
+    {
+        if (GetType() == typeof(EffectProcessor))
+        {
+            ConcurrencyLimit = 0;
+        }
+    }
 
     private static readonly Regex ErrorOrWarning = new(@"(.*)\((\d*,\d*(?>,\d*,\d*)?)\):\s*(.*)", RegexOptions.Compiled);
 

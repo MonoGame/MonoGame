@@ -29,7 +29,7 @@ public interface IConcurrentJob
     /// One concurrency pool is shared per concrete importer or processor <see cref="System.Type"/>, with the strictest non-zero limit among running instances taking effect.
     /// Nested and fanned-out work started by a job runs on that job's slot.
     /// On <see cref="ContentImporter{T}"/> and <see cref="ContentProcessor{TInput, TOutput}"/>, this property includes a setter so consumers can configure the limit per instance, while authors of non-concurrency-safe types can override only the getter to lock the limit.
-    /// Subclasses of built-in importers and processors inherit <c>0</c>; override this property if a subclass introduces state that is not concurrency-safe.
+    /// Built-in importers and processors default to <c>0</c>, whereas custom subclasses default to <c>1</c> unless they explicitly opt in.
     /// </para>
     /// </remarks>
     ushort ConcurrencyLimit => 1;

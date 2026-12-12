@@ -13,7 +13,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline;
 [ContentImporter(".ttf", ".otf", DisplayName = "Sprite Font Importer - MonoGame", DefaultProcessor = "FontDescriptionProcessor")]
 public class FontImporter : ContentImporter<FontDescription>
 {
-    public override ushort ConcurrencyLimit { get; set; } = 0;
+    /// <summary>
+    /// Initializes a new instance of <see cref="FontImporter"/>.
+    /// </summary>
+    public FontImporter()
+    {
+        if (GetType() == typeof(FontImporter))
+        {
+            ConcurrencyLimit = 0;
+        }
+    }
 
     /// <summary>
     /// Gets or sets the default character for the font.

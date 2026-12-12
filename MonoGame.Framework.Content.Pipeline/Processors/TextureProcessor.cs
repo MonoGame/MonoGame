@@ -14,7 +14,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor(DisplayName="Texture - MonoGame")]
     public class TextureProcessor : ContentProcessor<TextureContent, TextureContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="TextureProcessor"/>.
+        /// </summary>
+        public TextureProcessor()
+        {
+            if (GetType() == typeof(TextureProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <summary>
         /// Gets or sets the color key color.

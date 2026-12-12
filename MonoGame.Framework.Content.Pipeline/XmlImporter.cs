@@ -13,7 +13,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     [ContentImporter(".xml", DisplayName = "Xml Importer - MonoGame", DefaultProcessor = "PassThroughProcessor")]
     public class XmlImporter : ContentImporter<object>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="XmlImporter"/>.
+        /// </summary>
+        public XmlImporter()
+        {
+            if (GetType() == typeof(XmlImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <summary>
         /// Called by the XNA Framework when importing an intermediate file to be used as a game 

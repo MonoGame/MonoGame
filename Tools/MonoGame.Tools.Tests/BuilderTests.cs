@@ -3,10 +3,12 @@
 // file 'LICENSE.txt', which is part of this source code package.
 
 using Microsoft.Xna.Framework.Content.Pipeline;
+using Microsoft.Xna.Framework.Content.Pipeline.Processors;
 using Microsoft.Xna.Framework.Content.Pipeline.Serialization.Compiler;
 using MonoGame.Framework.Content.Pipeline.Builder;
 using NUnit.Framework;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -890,6 +892,69 @@ namespace MonoGame.Tests.ContentPipeline
             Assert.IsTrue(succeeded);
             Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(DefaultLimitedImporter)));
             Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(DefaultLimitedProcessor)));
+        }
+
+        [Test]
+        public void ConcurrencyLimit_BuiltInImportersAndProcessors_DefaultToZero_WhileSubclassesDefaultToOne()
+        {
+            var pipelineAssembly = typeof(IContentImporter).Assembly;
+            var builtInJobTypes = new List<Type>();
+            foreach (var type in pipelineAssembly.GetExportedTypes())
+            {
+                if (!type.IsAbstract && typeof(IConcurrentJob).IsAssignableFrom(type))
+                {
+                    builtInJobTypes.Add(type);
+                }
+            }
+
+            Assert.AreEqual(25, builtInJobTypes.Count);
+            foreach (var type in builtInJobTypes)
+            {
+                var instance = (IConcurrentJob)Activator.CreateInstance(type);
+                Assert.AreEqual(0, instance.ConcurrencyLimit, $"Built-in type {type.Name} should default to ConcurrencyLimit = 0.");
+            }
+
+            Assert.AreEqual(1, new UnoptedXmlImporterSubclass().ConcurrencyLimit);
+            Assert.AreEqual(1, new UnoptedOpenAssetImporterSubclass().ConcurrencyLimit);
+            Assert.AreEqual(1, new UnoptedModelProcessorSubclass().ConcurrencyLimit);
+            Assert.AreEqual(1, new UnoptedPassThroughProcessorSubclass().ConcurrencyLimit);
+
+            Assert.AreEqual(0, new NormalMappingModelProcessor().ConcurrencyLimit);
+            Assert.AreEqual(2, new PropertyOptInPassThroughProcessorSubclass().ConcurrencyLimit);
+            Assert.AreEqual(0, new CtorOptInPassThroughProcessorSubclass().ConcurrencyLimit);
+            Assert.AreEqual(4, new UnoptedPassThroughProcessorSubclass { ConcurrencyLimit = 4 }.ConcurrencyLimit);
+            Assert.AreEqual(2, (new PassThroughProcessor { ConcurrencyLimit = 2 }).ConcurrencyLimit);
+        }
+
+        [Test]
+        public void ConcurrencyLimit_NonOptedBuiltInImporterAndProcessorSubclasses_SerializeInParallelBuild()
+        {
+            ConcurrencyProbe.Reset();
+            using var workspace = new TempWorkspace();
+
+            for (var i = 0; i < 8; i++)
+            {
+                workspace.WriteSourceFile(
+                    $"sub_default_{i}.xml",
+                    $"<XnaContent><Asset Type=\"System.String\">payload-{i}</Asset></XnaContent>");
+            }
+
+            var builder = new TestContentBuilder(() =>
+            {
+                var collection = new ContentCollection();
+                collection.Include<WildcardRule>(
+                    "sub_default_*.xml",
+                    () => new UnoptedXmlImporterSubclass(),
+                    () => new UnoptedPassThroughProcessorSubclass());
+
+                return collection;
+            });
+
+            var succeeded = workspace.RunBuilder(builder, maxDegreeOfParallelism: 8);
+
+            Assert.IsTrue(succeeded);
+            Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(UnoptedXmlImporterSubclass)));
+            Assert.AreEqual(1, ConcurrencyProbe.GetPeak(typeof(UnoptedPassThroughProcessorSubclass)));
         }
 
         [Test]

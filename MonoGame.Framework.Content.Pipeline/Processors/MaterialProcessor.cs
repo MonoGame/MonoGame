@@ -14,7 +14,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor(DisplayName = "Material - MonoGame")]
     public class MaterialProcessor : ContentProcessor<MaterialContent, MaterialContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="MaterialProcessor"/>.
+        /// </summary>
+        public MaterialProcessor()
+        {
+            if (GetType() == typeof(MaterialProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <summary>
         /// Gets or sets the color value to replace with transparent black.

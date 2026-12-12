@@ -12,7 +12,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor(DisplayName = "Sound Effect - MonoGame")]
     public class SoundEffectProcessor : ContentProcessor<AudioContent, SoundEffectContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="SoundEffectProcessor"/>.
+        /// </summary>
+        public SoundEffectProcessor()
+        {
+            if (GetType() == typeof(SoundEffectProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <summary>
         /// Gets or sets the target format quality of the audio content.

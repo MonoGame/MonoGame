@@ -1,5 +1,6 @@
 ﻿using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Content.Pipeline;
+using Microsoft.Xna.Framework.Content.Pipeline.Processors;
 using MonoGame.Framework.Content.Pipeline.Builder;
 using System;
 using System.Collections.Concurrent;
@@ -1021,4 +1022,63 @@ public sealed class ScriptedPoolAProcessor : ScriptedProcessor
 public sealed class ScriptedPoolBProcessor : ScriptedProcessor
 {
     public override ushort ConcurrencyLimit { get; set; } = 2;
+}
+
+[ContentImporter(".xml", DisplayName = "Unopted Xml Importer Subclass")]
+public class UnoptedXmlImporterSubclass : XmlImporter
+{
+    public override object Import(string filename, ContentImporterContext context)
+    {
+        var isLimitOne = ConcurrencyLimit == 1;
+        return ConcurrencyProbe.Execute(
+            typeof(UnoptedXmlImporterSubclass),
+            () =>
+            {
+                Thread.Sleep(25);
+                return base.Import(filename, context);
+            },
+            isLimitOne);
+    }
+}
+
+[ContentImporter(".fbx", DisplayName = "Unopted OpenAsset Importer Subclass")]
+public class UnoptedOpenAssetImporterSubclass : OpenAssetImporter
+{
+}
+
+[ContentProcessor(DisplayName = "Unopted Model Processor Subclass")]
+public class UnoptedModelProcessorSubclass : ModelProcessor
+{
+}
+
+[ContentProcessor(DisplayName = "Unopted PassThrough Processor Subclass")]
+public class UnoptedPassThroughProcessorSubclass : PassThroughProcessor
+{
+    public override object Process(object input, ContentProcessorContext context)
+    {
+        var isLimitOne = ConcurrencyLimit == 1;
+        return ConcurrencyProbe.Execute(
+            typeof(UnoptedPassThroughProcessorSubclass),
+            () =>
+            {
+                Thread.Sleep(25);
+                return base.Process(input, context);
+            },
+            isLimitOne);
+    }
+}
+
+[ContentProcessor(DisplayName = "Property Opt-In PassThrough Processor Subclass")]
+public class PropertyOptInPassThroughProcessorSubclass : PassThroughProcessor
+{
+    public override ushort ConcurrencyLimit { get; set; } = 2;
+}
+
+[ContentProcessor(DisplayName = "Constructor Opt-In PassThrough Processor Subclass")]
+public class CtorOptInPassThroughProcessorSubclass : PassThroughProcessor
+{
+    public CtorOptInPassThroughProcessorSubclass()
+    {
+        ConcurrencyLimit = 0;
+    }
 }

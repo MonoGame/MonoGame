@@ -12,7 +12,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor(DisplayName = "Video - MonoGame")]
     public class VideoProcessor : ContentProcessor<VideoContent, VideoContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="VideoProcessor"/>.
+        /// </summary>
+        public VideoProcessor()
+        {
+            if (GetType() == typeof(VideoProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <inheritdoc/>
         public override VideoContent Process(VideoContent input, ContentProcessorContext context)

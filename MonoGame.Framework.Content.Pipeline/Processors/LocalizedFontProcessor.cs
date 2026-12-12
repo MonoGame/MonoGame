@@ -23,7 +23,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor]
     public class LocalizedFontProcessor : ContentProcessor<LocalizedFontDescription, SpriteFontContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="LocalizedFontProcessor"/>.
+        /// </summary>
+        public LocalizedFontProcessor()
+        {
+            if (GetType() == typeof(LocalizedFontProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <summary>
         /// Gets or Sets the premultiply alpha flag.

@@ -15,7 +15,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor(DisplayName = "Model - MonoGame")]
     public class ModelProcessor : ContentProcessor<NodeContent, ModelContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="ModelProcessor"/>.
+        /// </summary>
+        public ModelProcessor()
+        {
+            if (GetType() == typeof(ModelProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         private ContentIdentity? _identity;
 

@@ -12,7 +12,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     [ContentImporter(".x", DisplayName = "X Importer - MonoGame", DefaultProcessor = "ModelProcessor")]
     public class XImporter : ContentImporter<NodeContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="XImporter"/>.
+        /// </summary>
+        public XImporter()
+        {
+            if (GetType() == typeof(XImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <summary>
         /// Called by the XNA Framework when importing a .x file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.

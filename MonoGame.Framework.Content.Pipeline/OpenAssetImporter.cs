@@ -201,7 +201,6 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
             }
         }
 
-        public override ushort ConcurrencyLimit { get; set; } = 0;
         private static readonly object _assimpInitLock = new();
         private static readonly List<VectorKey> EmptyVectorKeys = [];
         private static readonly List<QuaternionKey> EmptyQuaternionKeys = [];
@@ -236,6 +235,11 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
 
         internal OpenAssetImporter(string importerName, bool xnaCompatible)
         {
+            if (GetType() == typeof(OpenAssetImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+
             _importerName = importerName;
             XnaCompatible = xnaCompatible;
         }

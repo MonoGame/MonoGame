@@ -10,7 +10,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     [ContentImporter(".wmv", DisplayName = "Wmv Importer - MonoGame", DefaultProcessor = "VideoProcessor")]
     public class WmvImporter : ContentImporter<VideoContent>
     {
-        public override ushort ConcurrencyLimit { get; set; } = 0;
+        /// <summary>
+        /// Initializes a new instance of <see cref="WmvImporter"/>.
+        /// </summary>
+        public WmvImporter()
+        {
+            if (GetType() == typeof(WmvImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
 
         /// <summary>
         /// Called by the XNA Framework when importing a .wmv file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.

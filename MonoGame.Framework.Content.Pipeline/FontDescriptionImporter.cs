@@ -14,7 +14,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
 	[ContentImporter(".spritefont", DisplayName = "Sprite Font Importer - MonoGame", DefaultProcessor = "FontDescriptionProcessor")]
 	public class FontDescriptionImporter : ContentImporter<FontDescription>
 	{
-	    public override ushort ConcurrencyLimit { get; set; } = 0;
+	    /// <summary>
+	    /// Initializes a new instance of <see cref="FontDescriptionImporter"/>.
+	    /// </summary>
+	    public FontDescriptionImporter()
+	    {
+	        if (GetType() == typeof(FontDescriptionImporter))
+	        {
+	            ConcurrencyLimit = 0;
+	        }
+	    }
 
 	    /// <summary>
 	    /// Called by the XNA Framework when importing a .spritefont file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.
