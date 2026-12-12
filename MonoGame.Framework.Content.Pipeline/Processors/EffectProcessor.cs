@@ -14,7 +14,18 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors;
 [ContentProcessor(DisplayName = "Effect - MonoGame")]
 public class EffectProcessor : ContentProcessor<EffectContent, CompiledEffectContent>
 {
-    private static readonly Regex errorOrWarning = new(@"(.*)\((\d*,\d*(?>,\d*,\d*)?)\):\s*(.*)", RegexOptions.Compiled);
+    /// <summary>
+    /// Initializes a new instance of <see cref="EffectProcessor"/>.
+    /// </summary>
+    public EffectProcessor()
+    {
+        if (GetType() == typeof(EffectProcessor))
+        {
+            ConcurrencyLimit = 0;
+        }
+    }
+
+    private static readonly Regex ErrorOrWarning = new(@"(.*)\((\d*,\d*(?>,\d*,\d*)?)\):\s*(.*)", RegexOptions.Compiled);
 
     /// <summary>
     /// The debug mode for compiling effects.
@@ -123,7 +134,7 @@ public class EffectProcessor : ContentProcessor<EffectContent, CompiledEffectCon
         // Process all the lines.
         foreach (var errorOrWarningLine in errorsAndWarningArray)
         {
-            var match = errorOrWarning.Match(errorOrWarningLine);
+            var match = ErrorOrWarning.Match(errorOrWarningLine);
             if (!match.Success || match.Groups.Count != 4)
             {
                 // Just log anything we don't recognize as a warning.

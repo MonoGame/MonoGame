@@ -13,6 +13,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     public class FbxImporter : ContentImporter<NodeContent>
     {
         /// <summary>
+        /// Initializes a new instance of <see cref="FbxImporter"/>.
+        /// </summary>
+        public FbxImporter()
+        {
+            if (GetType() == typeof(FbxImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
+        /// <summary>
         /// If true, the custom axis up direction of the FBX model will be ignored.
         /// <defaultValue>true</defaultValue>
         /// </summary>

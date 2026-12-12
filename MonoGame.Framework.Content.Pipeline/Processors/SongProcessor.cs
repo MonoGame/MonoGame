@@ -14,6 +14,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     public class SongProcessor : ContentProcessor<AudioContent, SongContent>
     {
         /// <summary>
+        /// Initializes a new instance of <see cref="SongProcessor"/>.
+        /// </summary>
+        public SongProcessor()
+        {
+            if (GetType() == typeof(SongProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
+        /// <summary>
         /// Gets or sets the target format quality of the audio content.
         /// </summary>
         /// <value>The ConversionQuality of this audio data.</value>
