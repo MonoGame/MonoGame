@@ -1,4 +1,4 @@
-﻿// MonoGame - Copyright (C) MonoGame Foundation, Inc
+// MonoGame - Copyright (C) MonoGame Foundation, Inc
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
@@ -9,12 +9,11 @@ using NUnit.Framework;
 
 namespace MonoGame.Tests.Graphics
 {
-    [TestFixture]
     [NonParallelizable]
+    [RunOnUiTestFixture]
     internal class GraphicsDeviceManagerTest
     {
         [Test]
-        [RunOnUI]
         public void DefaultParameterValidation()
         {
             var game = new Game();
@@ -39,7 +38,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void InitializeEventCount()
         {
             var game = new TestGameBase();
@@ -75,7 +73,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void DoNotModifyPresentationParametersDirectly()
         {
             var game = new TestGameBase();
@@ -97,7 +94,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void PreparingDeviceSettings()
         {
             var game = new TestGameBase();
@@ -122,7 +118,14 @@ namespace MonoGame.Tests.Graphics
                 Assert.False(pp.IsFullScreen);
                 Assert.AreEqual(PresentInterval.One, pp.PresentationInterval);
                 Assert.AreEqual(new Rectangle(0, 0, 800, 480), pp.Bounds);
+
+#if DESKTOPGL4
+                // Native OpenGL doesn't create the actual SDL window until graphics initialization,
+                // after the final presentation parameters have been configured.
+                Assert.AreEqual(IntPtr.Zero, pp.DeviceWindowHandle);
+#else
                 Assert.AreNotEqual(IntPtr.Zero, pp.DeviceWindowHandle);
+#endif
                 Assert.AreEqual(DisplayOrientation.Default, pp.DisplayOrientation);
                 Assert.AreEqual(RenderTargetUsage.DiscardContents, pp.RenderTargetUsage);
                 Assert.AreEqual(0, pp.MultiSampleCount);
@@ -136,7 +139,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void PreparingDeviceSettingsEventChangeGraphicsProfile()
         {
             var game = new TestGameBase();
@@ -175,7 +177,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void PreparingDeviceSettingsArgsPresentationParametersAreApplied()
         {
             var game = new TestGameBase();
@@ -209,7 +210,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void PreparingDeviceSettingsArgsThrowsWhenPPSetToNull()
         {
             var game = new TestGameBase();
@@ -230,7 +230,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void ApplyChangesReturnsWhenNoSetterCalled()
         {
             var game = new TestGameBase();
@@ -261,7 +260,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void ApplyChangesInvokesPreparingDeviceSettings()
         {
             var game = new TestGameBase();
@@ -287,7 +285,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void ApplyChangesResetsDevice()
         {
             var game = new TestGameBase();
@@ -307,7 +304,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void DeviceDisposingInvokedAfterDeviceDisposed()
         {
             var game = new TestGameBase();
@@ -331,14 +327,66 @@ namespace MonoGame.Tests.Graphics
             Assert.IsTrue(invoked);
 
             game.Dispose();
-
         }
+
+#if VULKAN || DIRECTX12 || DESKTOPGL4
+        [Test]
+        [TestCase(true)]
+        [TestCase(false)]
+        public void PreferredBackBufferSizeLargerThanDefaultRendersFullBackBuffer(bool applySizeInCtor)
+        {
+            var width = 860;
+            var height = 600;
+
+            using var game = new TestGameBase();
+            using var gdm = new GraphicsDeviceManager(game);
+
+            gdm.PreferredBackBufferWidth = width;
+            gdm.PreferredBackBufferHeight = height;
+
+            if (applySizeInCtor)
+            {
+                gdm.ApplyChanges();
+            }
+
+            game.InitializeOnly();
+
+            var device = game.GraphicsDevice;
+
+            Assert.AreEqual(width, game.Window.ClientBounds.Width);
+            Assert.AreEqual(height, game.Window.ClientBounds.Height);
+            Assert.AreEqual(width, device.PresentationParameters.BackBufferWidth);
+            Assert.AreEqual(height, device.PresentationParameters.BackBufferHeight);
+            Assert.AreEqual(width, device.Viewport.Width);
+            Assert.AreEqual(height, device.Viewport.Height);
+            Assert.AreEqual(width, device.ScissorRectangle.Width);
+            Assert.AreEqual(height, device.ScissorRectangle.Height);
+
+            using var white = new Texture2D(device, 1, 1);
+            white.SetData(new[] { Color.White });
+
+            using var spriteBatch = new SpriteBatch(device);
+
+            device.Clear(Color.MonoGameOrange);
+            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Opaque);
+            spriteBatch.Draw(white, new Rectangle(10, 10, 50, 50), Color.Red);
+            spriteBatch.Draw(white, new Rectangle(width - 50, height - 50, 40, 40), Color.Indigo);
+            spriteBatch.End();
+
+            var pixels = new Color[width * height];
+            device.GetBackBufferData(pixels);
+
+            Assert.AreEqual(Color.Red, pixels[25 * width + 25]);
+            Assert.AreEqual(Color.MonoGameOrange, pixels[300 * width + 400]);
+            Assert.AreEqual(Color.Indigo, pixels[(height - 30) * width + (width - 30)]);
+        }
+#endif
     }
 
+    [RunOnUiTestFixture]
     internal class GraphicsDeviceManagerFixtureTest : GraphicsDeviceTestFixtureBase
     {
         [Test]
-        [RunOnUI]
         public void ResettingDeviceTriggersResetEvents()
         {
             var resetCount = 0;
@@ -358,9 +406,8 @@ namespace MonoGame.Tests.Graphics
             Assert.AreEqual(1, resetCount);
             Assert.AreEqual(1, resettingCount);
         }
-        
+
         [Test]
-        [RunOnUI]
         public void NewDeviceDoesNotTriggerReset()
         {
             var resetCount = 0;
@@ -384,7 +431,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void ClientSizeChangedOnDeviceReset()
         {
             var count = 0;
@@ -407,11 +453,107 @@ namespace MonoGame.Tests.Graphics
             Assert.AreEqual(0, count);
         }
 
+#if VULKAN || DIRECTX12 || DESKTOPGL4
+        [Test]
+        public void BackBufferAndViewportUpdateOnResize()
+        {
+            int width = 100;
+            int height = 50;
+
+            ((NativeGameWindow)game.Window).ClientResize(width, height);
+
+            Assert.AreEqual(width, gd.PresentationParameters.BackBufferWidth);
+            Assert.AreEqual(height, gd.PresentationParameters.BackBufferHeight);
+            Assert.AreEqual(width, gd.Viewport.Width);
+            Assert.AreEqual(height, gd.Viewport.Height);
+        }
+
+        [Test]
+        public void CustomViewportPreservedOnClientSizeChanged()
+        {
+            int targetWidth = 100;
+            int targetHeight = 50;
+            int customWidth = 40;
+            int customHeight = 30;
+
+            void OnClientSizeChanged(object sender, EventArgs args)
+            {
+                gd.Viewport = new Viewport(0, 0, customWidth, customHeight);
+                gd.ScissorRectangle = new Rectangle(0, 0, customWidth, customHeight);
+            }
+
+            game.Window.ClientSizeChanged += OnClientSizeChanged;
+            try
+            {
+                ((NativeGameWindow)game.Window).ClientResize(targetWidth, targetHeight);
+
+                // Check if the viewport and scissor are preserved after ClientResize().
+                Assert.AreEqual(customWidth, gd.Viewport.Width);
+                Assert.AreEqual(customHeight, gd.Viewport.Height);
+                Assert.AreEqual(customWidth, gd.ScissorRectangle.Width);
+                Assert.AreEqual(customHeight, gd.ScissorRectangle.Height);
+
+                // Check if viewport and scissor survive multiple resizes.
+                customWidth = 80;
+                customHeight = 60;
+                ((NativeGameWindow)game.Window).ClientResize(200, 100);
+
+                Assert.AreEqual(customWidth, gd.Viewport.Width);
+                Assert.AreEqual(customHeight, gd.Viewport.Height);
+                Assert.AreEqual(customWidth, gd.ScissorRectangle.Width);
+                Assert.AreEqual(customHeight, gd.ScissorRectangle.Height);
+            }
+            finally
+            {
+                game.Window.ClientSizeChanged -= OnClientSizeChanged;
+            }
+        }
+
+        [Test]
+        public void ApplyChangesLargerThanInitialBackBufferRendersFullBackBuffer()
+        {
+            var width = 840;
+            var height = 600;
+
+            gd.Clear(Color.Black);
+            gd.Present();
+
+            gdm.PreferredBackBufferWidth = width;
+            gdm.PreferredBackBufferHeight = height;
+            gdm.ApplyChanges();
+
+            Assert.AreEqual(width, game.Window.ClientBounds.Width);
+            Assert.AreEqual(height, game.Window.ClientBounds.Height);
+            Assert.AreEqual(width, gd.PresentationParameters.BackBufferWidth);
+            Assert.AreEqual(height, gd.PresentationParameters.BackBufferHeight);
+            Assert.AreEqual(width, gd.Viewport.Width);
+            Assert.AreEqual(height, gd.Viewport.Height);
+            Assert.AreEqual(width, gd.ScissorRectangle.Width);
+            Assert.AreEqual(height, gd.ScissorRectangle.Height);
+
+            using var white = new Texture2D(gd, 1, 1);
+            white.SetData(new[] { Color.White });
+            using var spriteBatch = new SpriteBatch(gd);
+
+            gd.Clear(Color.CornflowerBlue);
+            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Opaque);
+            spriteBatch.Draw(white, new Rectangle(10, 10, 40, 40), Color.Red);
+            spriteBatch.Draw(white, new Rectangle(width - 50, height - 50, 40, 40), Color.Lime);
+            spriteBatch.End();
+
+            var pixels = new Color[width * height];
+            gd.GetBackBufferData(pixels);
+
+            Assert.AreEqual(Color.Red, pixels[25 * width + 25]);
+            Assert.AreEqual(Color.CornflowerBlue, pixels[300 * width + 400]);
+            Assert.AreEqual(Color.Lime, pixels[(height - 25) * width + (width - 25)]);
+        }
+#endif
+
         [Test]
 #if DESKTOPGL
         [Ignore("Expected 2 but got 3. Needs Investigating")]
 #endif
-        [RunOnUI]
         public void MultiSampleCountRoundsDown()
         {
             gdm.PreferMultiSampling = true;
@@ -433,8 +575,9 @@ namespace MonoGame.Tests.Graphics
         [TestCase(true)]
 #if DESKTOPGL
         [Ignore("Expected not 1024 but got 1024. Needs Investigating")]
+#elif DESKTOPGL4
+        [Ignore("OpenGL backbuffer MSAA is not implemented yet for the native backend")]
 #endif
-        [RunOnUI]
         public void MSAAEnabled(bool enabled)
         {
             gdm.PreferMultiSampling = enabled;
@@ -510,7 +653,6 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-        [RunOnUI]
         public void UnsupportedMultiSampleCountDoesNotThrowException()
         {
             gdm.PreferMultiSampling = true;
@@ -530,12 +672,63 @@ namespace MonoGame.Tests.Graphics
             }, "GraphicsDevice.Reset(PresentationParameters)");
         }
 
-#if DIRECTX
+#if DESKTOPGL4
         [Test]
-        [RunOnUI]
+        public void ApplyChangesRecreatesNativeWindowWhenDepthStencilFormatChanges()
+        {
+            var game = new TestGameBase();
+            var gdm = new GraphicsDeviceManager(game);
+
+            game.InitializeOnly();
+
+            IntPtr oldWindowHandle = game.GraphicsDevice.PresentationParameters.DeviceWindowHandle;
+
+            gdm.PreferredDepthStencilFormat = DepthFormat.None;
+            gdm.ApplyChanges();
+
+            var pp = game.GraphicsDevice.PresentationParameters;
+            Assert.AreEqual(DepthFormat.None, pp.DepthStencilFormat);
+            Assert.AreEqual(game.Window.Handle, pp.DeviceWindowHandle);
+            Assert.AreNotEqual(IntPtr.Zero, pp.DeviceWindowHandle);
+            Assert.AreNotEqual(oldWindowHandle, pp.DeviceWindowHandle);
+
+            game.Dispose();
+        }
+
+        [Test]
+        public void ApplyChangesRecreatesNativeWindowWhenBackBufferFormatChangesToSrgb()
+        {
+            var game = new TestGameBase();
+            var gdm = new GraphicsDeviceManager(game);
+
+            game.InitializeOnly();
+
+            if (!game.GraphicsDevice.GraphicsCapabilities.SupportsSRgb)
+            {
+                game.Dispose();
+                Assert.Ignore("OpenGL sRGB backbuffer support is unavailable on this device.");
+            }
+
+            IntPtr oldWindowHandle = game.GraphicsDevice.PresentationParameters.DeviceWindowHandle;
+
+            gdm.PreferredBackBufferFormat = SurfaceFormat.ColorSRgb;
+            gdm.ApplyChanges();
+
+            var pp = game.GraphicsDevice.PresentationParameters;
+            Assert.AreEqual(SurfaceFormat.ColorSRgb, pp.BackBufferFormat);
+            Assert.AreEqual(game.Window.Handle, pp.DeviceWindowHandle);
+            Assert.AreNotEqual(IntPtr.Zero, pp.DeviceWindowHandle);
+            Assert.AreNotEqual(oldWindowHandle, pp.DeviceWindowHandle);
+
+            game.Dispose();
+        }
+#endif
+
+#if DIRECTX || DESKTOPGL4
+        [Test]
         public void TooHighMultiSampleCountClampedToMaxSupported()
         {
-            var maxMultiSampleCount = gd.GraphicsCapabilities.MaxMultiSampleCount;
+            var maxMultiSampleCount = gd.PlatformGetMaxMultiSampleCount(gdm.PreferredBackBufferFormat);
             gdm.PreferMultiSampling = true;
 
             gdm.PreparingDeviceSettings += (sender, args) =>
@@ -559,7 +752,7 @@ namespace MonoGame.Tests.Graphics
             gdm.GraphicsDevice.Reset(pp3);
             Assert.AreEqual
                 (maxMultiSampleCount, gdm.GraphicsDevice.PresentationParameters.MultiSampleCount);
-            
+
         }
 #endif
     }
