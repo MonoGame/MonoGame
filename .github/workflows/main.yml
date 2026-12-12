@@ -118,6 +118,11 @@ jobs:
           distribution: 'microsoft'
           java-version: '17'
 
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        shell: bash
+        run: choco install unzip -y --no-progress
+
       - name: Install Vulkan SDK
         uses: humbletim/setup-vulkan-sdk@v1.2.1
         if: runner.os != 'macos'
