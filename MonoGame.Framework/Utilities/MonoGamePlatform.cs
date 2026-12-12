@@ -43,7 +43,7 @@ namespace MonoGame.Framework.Utilities
         /// Xbox One platform.
         /// </summary>
         XboxOne,
-        
+
         /// <summary>
         /// Windows platform using DirectX 12.
         /// </summary>
@@ -73,5 +73,10 @@ namespace MonoGame.Framework.Utilities
         /// Cross platform desktop using Vulkan.
         /// </summary>
         DesktopVK,
+
+        /// <summary>
+        /// Nintendo Switch 2 platform.
+        /// </summary>
+        NintendoSwitch2,
     }
 }

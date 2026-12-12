@@ -68,6 +68,11 @@ enum class MGSurfaceFormat : mgint
     Rgba8Etc2 = 94,
     SRgb8A8Etc2 = 95,
     Astc4X4Rgba = 96,
+    Astc5X5Rgba = 97,
+    Astc6X6Rgba = 98,
+    Astc8X8Rgba = 99,
+    Astc10X10Rgba = 100,
+    Astc12X12Rgba = 101,
 };
 
 enum class MGDepthFormat : mgint
@@ -266,6 +271,12 @@ enum class MGProcessorType : mguint
     ZeroTransparentPixels = 1,
 };
 
+enum class MGSongEventType : mgint
+{
+    Completed = 0,
+    Failed = 1,
+};
+
 enum class MGGameRunBehavior : mgint
 {
     Asynchronous = 0,
@@ -292,6 +303,10 @@ enum class MGEventType : mguint
     ControllerStateChange = 15,
     DropFile = 16,
     DropComplete = 17,
+    WindowFullscreenChanged = 18,
+    TouchPressed = 19,
+    TouchMoved = 20,
+    TouchReleased = 21,
 };
 
 enum class MGKeys : mgint
@@ -516,6 +531,7 @@ enum class MGMonoGamePlatform : mgint
     PlayStation5 = 10,
     NintendoSwitch = 11,
     DesktopVK = 12,
+    NintendoSwitch2 = 13,
 };
 
 enum class MGGraphicsBackend : mgint
@@ -541,6 +557,16 @@ enum class MGSystemCursor : mgint
     SizeAll = 9,
     No = 10,
     Hand = 11,
+};
+
+enum class MGSensorState : mgint
+{
+    NotSupported = 0,
+    Ready = 1,
+    Initializing = 2,
+    NoData = 3,
+    NoPermissions = 4,
+    Disabled = 5,
 };
 
 enum class MGGamePadType : mgint

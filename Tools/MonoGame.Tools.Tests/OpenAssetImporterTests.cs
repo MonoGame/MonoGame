@@ -8,6 +8,7 @@ using Microsoft.Xna.Framework.Content.Pipeline;
 using Microsoft.Xna.Framework.Content.Pipeline.Graphics;
 using NUnit.Framework;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace MonoGame.Tests.ContentPipeline
 {
@@ -25,9 +26,6 @@ namespace MonoGame.Tests.ContentPipeline
         }
 
         [Test]
-#if DESKTOPGL
-        [Ignore("This crashes inside Assimp on Mac!")]
-#endif
         public void BlenderTests()
         {
             var context = new TestImporterContext("TestObj", "TestBin");
@@ -40,8 +38,7 @@ namespace MonoGame.Tests.ContentPipeline
             Assert.AreEqual(0, nodeContent.Children.Count);
             Assert.AreEqual(Matrix.Identity, nodeContent.Transform);
             Assert.AreEqual(Matrix.Identity, nodeContent.AbsoluteTransform);
-            Assert.NotNull(nodeContent.Parent);
-            Assert.AreEqual("<BlenderRoot>", nodeContent.Parent.Name);
+            Assert.IsNull(nodeContent.Parent);
 
             var meshContent = nodeContent as MeshContent;
             Assert.NotNull(meshContent);
