@@ -2,10 +2,8 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
-using System;
 using Microsoft.Xna.Framework.Content.Pipeline.Processors;
 using Microsoft.Xna.Framework.Graphics;
-
 
 namespace Microsoft.Xna.Framework.Content.Pipeline.Graphics
 {
@@ -15,14 +13,14 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Graphics
         {
             return  platform == TargetPlatform.Android ||
                     platform == TargetPlatform.DesktopGL ||
+                    platform == TargetPlatform.WebGL2 ||
                     platform == TargetPlatform.DesktopVK ||
                     platform == TargetPlatform.MacOSX ||
                     platform == TargetPlatform.NativeClient ||
                     platform == TargetPlatform.RaspberryPi ||
                     platform == TargetPlatform.Windows ||
                     platform == TargetPlatform.WindowsDX12 ||
-                    platform == TargetPlatform.iOS ||
-                    platform == TargetPlatform.Web;
+                    platform == TargetPlatform.iOS;
         }
 
         private static bool IsCompressedTextureFormat(TextureProcessorOutputFormat format)
@@ -48,12 +46,16 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Graphics
             // Select the default texture compression format for the target platform
             if (format == TextureProcessorOutputFormat.Compressed)
             {
-                if (platform == TargetPlatform.iOS)
-                    format = TextureProcessorOutputFormat.PvrCompressed;
-                else if (platform == TargetPlatform.Android)
-                    format = TextureProcessorOutputFormat.EtcCompressed;
-                else
-                    format = TextureProcessorOutputFormat.DxtCompressed;
+                format = platform switch
+                {
+                    TargetPlatform.iOS => TextureProcessorOutputFormat.PvrCompressed,
+                    TargetPlatform.Android => TextureProcessorOutputFormat.EtcCompressed,
+                    // TODO: Validate if we need browser specific compression policy
+                    //       defined here. For now, just explicitly setting it to the
+                    //      same path that DesktopGL used
+                    TargetPlatform.WebGL2 => TextureProcessorOutputFormat.DxtCompressed,
+                    _ => TextureProcessorOutputFormat.DxtCompressed
+                };
             }
 
             if (IsCompressedTextureFormat(format))
@@ -67,10 +69,10 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Graphics
                 else if (   platform == TargetPlatform.Windows ||
                             platform == TargetPlatform.WindowsDX12 ||
                             platform == TargetPlatform.DesktopGL ||
+                            platform == TargetPlatform.WebGL2 ||
                             platform == TargetPlatform.DesktopVK ||
                             platform == TargetPlatform.MacOSX ||
-                            platform == TargetPlatform.NativeClient ||
-                            platform == TargetPlatform.Web)
+                            platform == TargetPlatform.NativeClient)
                 {
                     if (format != TextureProcessorOutputFormat.DxtCompressed)
                         throw new PlatformNotSupportedException(platform + " platform only supports DXT texture compression");
@@ -107,16 +109,11 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Graphics
             }
 
             // Does it require square textures?
-            switch (format)
+            requiresSquare = format switch
             {
-                default:
-                    requiresSquare = false;
-                    break;
-
-                case TextureProcessorOutputFormat.PvrCompressed:
-                    requiresSquare = true;
-                    break;
-            }
+                TextureProcessorOutputFormat.PvrCompressed => true,
+                _ => false
+            };
         }
 
         protected override void PlatformCompressTexture(ContentProcessorContext context, TextureContent content, TextureProcessorOutputFormat format, bool isSpriteFont)
