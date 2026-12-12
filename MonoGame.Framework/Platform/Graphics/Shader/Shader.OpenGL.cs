@@ -107,10 +107,10 @@ namespace Microsoft.Xna.Framework.Graphics
         private static string UpgradeEs2ShaderSourceToEs3(string glslCode, ShaderStage stage)
         {
             // Let's hack the emitted code to be ES 3.x syntax, see what happens.
-            var upgraded = glslCode;
+            var upgraded = new StringBuilder(glslCode, glslCode.Length + 256);
 
-            if (!upgraded.Contains("#version"))
-                upgraded = "#version 300 es\n" + upgraded;
+            if (!glslCode.Contains("#version"))
+                upgraded.Insert(0, "#version 300 es\n");
 
             upgraded = upgraded
                 .Replace("texture2D(", "texture(")
@@ -123,41 +123,48 @@ namespace Microsoft.Xna.Framework.Graphics
                     .Replace("attribute ", "in ")
                     .Replace("varying ", "out ");
 
-                return upgraded;
+                return upgraded.ToString();
             }
 
-            upgraded = upgraded.Replace("varying ", "in ");
+            upgraded.Replace("varying ", "in ");
 
-            if (upgraded.Contains("gl_FragColor"))
+            bool needsDecl = false;
+
+            if (glslCode.Contains("gl_FragColor"))
             {
-                upgraded = upgraded.Replace("gl_FragColor", "_mgColor0");
+                upgraded.Replace("gl_FragColor", "_mgColor0");
 
-                if (!upgraded.Contains("layout(location = 0) out vec4 _mgColor0;"))
-                {
-                    var marker = "#endif\n";
-                    var decl = "layout(location = 0) out vec4 _mgColor0;\n";
-                    var markerIndex = upgraded.IndexOf(marker, StringComparison.Ordinal);
-                    if (markerIndex >= 0)
-                        upgraded = upgraded.Insert(markerIndex + marker.Length, decl);
-                    else
-                        upgraded = decl + upgraded;
-                }
+                needsDecl = !glslCode.Contains("layout(location = 0) out vec4 _mgColor0;");
             }
 
+            var replacement = new StringBuilder();
             for (var i = 0; i < 8; i++)
             {
                 var legacyDefine = $"#define ps_oC{i} gl_FragData[{i}]";
-                if (!upgraded.Contains(legacyDefine))
+                if (!glslCode.Contains(legacyDefine))
                     continue;
 
-                var replacement = new StringBuilder();
+                replacement.Clear();
                 replacement.AppendLine($"layout(location = {i}) out vec4 _mgColor{i};");
                 replacement.Append($"#define ps_oC{i} _mgColor{i}");
 
-                upgraded = upgraded.Replace(legacyDefine, replacement.ToString());
+                upgraded.Replace(legacyDefine, replacement.ToString());
             }
 
-            return upgraded;
+            var upgradedResult = upgraded.ToString();
+
+            if (needsDecl)
+            {
+                var marker = "#endif\n";
+                var decl = "layout(location = 0) out vec4 _mgColor0;\n";
+                var markerIndex = upgradedResult.IndexOf(marker, StringComparison.Ordinal);
+                if (markerIndex >= 0)
+                    upgradedResult = upgradedResult.Insert(markerIndex + marker.Length, decl);
+                else
+                    upgradedResult = decl + upgradedResult;
+            }
+
+            return upgradedResult;
         }
 
         internal void GetVertexAttributeLocations(int program)
