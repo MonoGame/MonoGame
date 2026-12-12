@@ -534,6 +534,54 @@ namespace Microsoft.Xna.Framework
         }
 
         /// <summary>
+        /// Computes the 2D pseudo cross product (perp-dot product) of two vectors.
+        /// </summary>
+        /// <param name="value1">The first vector.</param>
+        /// <param name="value2">The second vector.</param>
+        /// <returns>
+        /// A scalar value representing twice the signed area of the parallelogram formed by the vectors.
+        /// Positive if <paramref name="value2"/> is clockwise from <paramref name="value1"/>,
+        /// negative if clockwise, zero if parallel.
+        /// </returns>
+        /// <remarks>
+        /// <b>Compatibility Note:</b>
+        /// This member is a MonoGame extension and does not exist in the original XNA framework.
+        /// Code using this member may require changes when porting to other XNA-like frameworks
+        /// such as FNA or KNI.
+        /// </remarks>
+        public static float PerpDot(Vector2 value1, Vector2 value2)
+        {
+            // C. Ericson, Real-Time Collision Detection, Morgan Kaufmann, 2005
+            // Section 3.3.5 The Cross Product
+
+            return (value1.X * value2.Y) - (value1.Y * value2.X);
+        }
+
+        /// <summary>
+        /// Computes the 2D pseudo cross products (perp-dot product) of two vectors.
+        /// </summary>
+        /// <param name="value1">The first vector.</param>
+        /// <param name="value2">The second vector.</param>
+        /// <param name="result">
+        /// A scalar value representing twice the signed area of the parallelogram formed by the vectors.
+        /// Positive if <paramref name="value2"/> is clockwise from <paramref name="value1"/>,
+        /// negative if clockwise, zero if parallel.
+        /// </param>
+        /// <remarks>
+        /// <b>Compatibility Note:</b>
+        /// This member is a MonoGame extension and does not exist in the original XNA framework.
+        /// Code using this member may require changes when porting to other XNA-like frameworks
+        /// such as FNA or KNI.
+        /// </remarks>
+        public static void PerpDot(ref Vector2 value1, ref Vector2 value2, out float result)
+        {
+            // C. Ericson, Real-Time Collision Detection, Morgan Kaufmann, 2005
+            // Section 3.3.5 The Cross Product
+
+            result = (value1.X * value2.Y) - (value1.Y * value2.X);
+        }
+
+        /// <summary>
         /// Compares whether current instance is equal to specified <see cref="Object"/>.
         /// </summary>
         /// <param name="obj">The <see cref="Object"/> to compare.</param>
@@ -903,6 +951,37 @@ namespace Microsoft.Xna.Framework
         }
 
         /// <summary>
+        /// Round the members of this <see cref="Vector2"/> to the specified number of fractional digits.
+        /// </summary>
+        /// <param name="digits">The number of fractional digits the components will be rounded to.</param>
+        public void Round(int digits)
+        {
+            X = MathF.Round(X, digits);
+            Y = MathF.Round(Y, digits);
+        }
+
+        /// <summary>
+        /// Round the members of this <see cref="Vector2"/> to the specified number of fractional digits, using the specified rounding convention for midpoint values.
+        /// </summary>
+        /// <param name="digits">The number of fractional digits the components will be rounded to.</param>
+        /// <param name="mode">Specification for how to round a component value if it is midway between two other numbers.</param>
+        public void Round(int digits, MidpointRounding mode)
+        {
+            X = MathF.Round(X, digits, mode);
+            Y = MathF.Round(Y, digits, mode);
+        }
+
+        /// <summary>
+        /// Round the members of this <see cref="Vector2"/> towards the nearest integer value, using the specified rounding convention for midpoint values.
+        /// </summary>
+        /// <param name="mode">Specification for how to round a component value if it is midway between two other numbers.</param>
+        public void Round(MidpointRounding mode)
+        {
+            X = MathF.Round(X, mode);
+            Y = MathF.Round(Y, mode);
+        }
+
+        /// <summary>
         /// Creates a new <see cref="Vector2"/> that contains members from another vector rounded to the nearest integer value.
         /// </summary>
         /// <param name="value">Source <see cref="Vector2"/>.</param>
@@ -915,6 +994,46 @@ namespace Microsoft.Xna.Framework
         }
 
         /// <summary>
+        /// Creates a new <see cref="Vector2"/> that contains members from another vector rounded to the specified number of fractional digits.
+        /// </summary>
+        /// <param name="value">Source <see cref="Vector2"/>.</param>
+        /// <param name="digits">The number of fractional digits in the return value's components.</param>
+        /// <returns>The rounded <see cref="Vector2"/>.</returns>
+        public static Vector2 Round(Vector2 value, int digits)
+        {
+            value.X = MathF.Round(value.X, digits);
+            value.Y = MathF.Round(value.Y, digits);
+            return value;
+        }
+
+        /// <summary>
+        /// Creates a new <see cref="Vector2"/> that contains members from another vector rounded to the specified number of fractional digits, using the specified rounding convention for midpoint values.
+        /// </summary>
+        /// <param name="value">Source <see cref="Vector2"/>.</param>
+        /// <param name="digits">The number of fractional digits in the return value's components.</param>
+        /// <param name="mode">Specification for how to round a component value if it is midway between two other numbers.</param>
+        /// <returns>The rounded <see cref="Vector2"/>.</returns>
+        public static Vector2 Round(Vector2 value, int digits, MidpointRounding mode)
+        {
+            value.X = MathF.Round(value.X, digits, mode);
+            value.Y = MathF.Round(value.Y, digits, mode);
+            return value;
+        }
+
+        /// <summary>
+        /// Creates a new <see cref="Vector2"/> that contains members from another vector rounded to the nearest integer value, using the specified rounding convention for midpoint values.
+        /// </summary>
+        /// <param name="value">Source <see cref="Vector2"/>.</param>
+        /// <param name="mode">Specification for how to round a component value if it is midway between two other numbers.</param>
+        /// <returns>The rounded <see cref="Vector2"/>.</returns>
+        public static Vector2 Round(Vector2 value, MidpointRounding mode)
+        {
+            value.X = MathF.Round(value.X, mode);
+            value.Y = MathF.Round(value.Y, mode);
+            return value;
+        }
+
+        /// <summary>
         /// Creates a new <see cref="Vector2"/> that contains members from another vector rounded to the nearest integer value.
         /// </summary>
         /// <param name="value">Source <see cref="Vector2"/>.</param>
@@ -923,6 +1042,43 @@ namespace Microsoft.Xna.Framework
         {
             result.X = MathF.Round(value.X);
             result.Y = MathF.Round(value.Y);
+        }
+
+        /// <summary>
+        /// Creates a new <see cref="Vector2"/> that contains members from another vector rounded to the specified number of fractional digits.
+        /// </summary>
+        /// <param name="value">Source <see cref="Vector2"/>.</param>
+        /// <param name="result">The rounded <see cref="Vector2"/>.</param>
+        /// <param name="digits">The number of fractional digits in the return value's components.</param>
+        public static void Round(ref Vector2 value, out Vector2 result, int digits)
+        {
+            result.X = MathF.Round(value.X, digits);
+            result.Y = MathF.Round(value.Y, digits);
+        }
+
+        /// <summary>
+        /// Creates a new <see cref="Vector2"/> that contains members from another vector rounded to the specified number of fractional digits, using the specified rounding convention for midpoint values.
+        /// </summary>
+        /// <param name="value">Source <see cref="Vector2"/>.</param>
+        /// <param name="result">The rounded <see cref="Vector2"/>.</param>
+        /// <param name="digits">The number of fractional digits in the return value's components.</param>
+        /// <param name="mode">Specification for how to round a component value if it is midway between two other numbers.</param>
+        public static void Round(ref Vector2 value, out Vector2 result, int digits, MidpointRounding mode)
+        {
+            result.X = MathF.Round(value.X, digits, mode);
+            result.Y = MathF.Round(value.Y, digits, mode);
+        }
+
+        /// <summary>
+        /// Creates a new <see cref="Vector2"/> that contains members from another vector rounded to the nearest integer value, using the specified rounding convention for midpoint values.
+        /// </summary>
+        /// <param name="value">Source <see cref="Vector2"/>.</param>
+        /// <param name="result">The rounded <see cref="Vector2"/>.</param>
+        /// <param name="mode">Specification for how to round a component value if it is midway between two other numbers.</param>
+        public static void Round(ref Vector2 value, out Vector2 result, MidpointRounding mode)
+        {
+            result.X = MathF.Round(value.X, mode);
+            result.Y = MathF.Round(value.Y, mode);
         }
 
         /// <summary>
