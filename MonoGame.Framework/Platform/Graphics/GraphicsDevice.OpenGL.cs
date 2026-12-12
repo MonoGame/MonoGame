@@ -303,7 +303,7 @@ namespace Microsoft.Xna.Framework.Graphics
             {
                 // Unable to parse version - assume unsupported
                 throw new NoSuitableGraphicsDeviceException(
-                    "Unable to determine OpenGL ES version. MonoGame requires OpenGL ES 2.0 or higher.");
+                    "Unable to determine OpenGL ES version. MonoGame, which is what this game/app is written in, requires OpenGL ES 2.0 or higher.");
             }
 #else
             try
