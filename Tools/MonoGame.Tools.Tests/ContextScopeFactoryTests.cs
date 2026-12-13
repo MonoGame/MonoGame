@@ -3,6 +3,7 @@
 // file 'LICENSE.txt', which is part of this source code package.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,7 +23,7 @@ public class ContextScopeFactoryTests
     [Test]
     public async Task ContextScopeFactory_HierarchicalAccess()
     {
-        var tasks = new List<Task>();
+        var tasks = new ConcurrentBag<Task>();
         long errorCount = 0;
         var ctx = new NoOpContext(0);
         ContextScopeFactory.BeginContext(ctx);
@@ -65,7 +66,7 @@ public class ContextScopeFactoryTests
     [Test]
     public async Task ContextScopeFactory_AsyncAccessNestedAccess()
     {
-        var tasks = new List<Task>();
+        var tasks = new ConcurrentBag<Task>();
         long errorCount = 0;
         for (var i = 0; i < 100; i++)
         {
@@ -116,7 +117,7 @@ public class ContextScopeFactoryTests
     [Test]
     public async Task ContextScopeFactory_AsyncScope_IsolatedNestedContexts()
     {
-        var tasks = new List<Task>();
+        var tasks = new ConcurrentBag<Task>();
         long errorCount = 0;
         using var parentContext = new NoOpContext(999);
         ContextScopeFactory.BeginContext(parentContext);
