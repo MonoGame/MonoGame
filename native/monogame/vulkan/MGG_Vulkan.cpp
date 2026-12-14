@@ -6234,7 +6234,7 @@ MGG_Texture* MGG_RenderTarget_WrapNativeHandle(
 	return texture;
 }
 
-void MGG_GraphicsDevice_GetNativeHandles(const MGG_GraphicsDevice* device, MGP_NativeGraphicsHandles& handles)
+void MGG_GraphicsDevice_GetNativeHandles(MGG_GraphicsDevice* device, MGP_NativeGraphicsHandles& handles)
 {
 	if (!device)
 	{

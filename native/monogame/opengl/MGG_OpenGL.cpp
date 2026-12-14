@@ -4724,7 +4724,7 @@ mgbyte MGG_OcclusionQuery_GetResult(MGG_GraphicsDevice* device, MGG_OcclusionQue
     return true;
 }
 
-void MGG_GraphicsDevice_GetNativeHandles(const MGG_GraphicsDevice* device, MGP_NativeGraphicsHandles& handles)
+void MGG_GraphicsDevice_GetNativeHandles(MGG_GraphicsDevice* device, MGP_NativeGraphicsHandles& handles)
 {
 	if (!device)
 	{
