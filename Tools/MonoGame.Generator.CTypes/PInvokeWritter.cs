@@ -41,7 +41,7 @@ class PinvokeWritter
 
         #pragma once
 
-        #include "api_common.h"
+        #include "api.h"
         #include "api_enums.h"
         #include "api_structs.h"
         
