@@ -2,13 +2,15 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
-using System.Reflection;
 using MonoGame.Generator.CTypes;
+using System;
+using System.IO;
+using System.Reflection;
 
 void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string assemblyPath, string namespacePrefix)
 {
-    var monogamePlatformDir = Path.Combine(repoDirectory, outputDirectory);
-    var monogameFrameworkPath = Path.Combine(repoDirectory, assemblyPath);
+    var monogamePlatformDir = Path.GetFullPath(Path.Combine(repoDirectory, outputDirectory));
+    var monogameFrameworkPath = Path.GetFullPath(Path.Combine(repoDirectory, assemblyPath));
 
     AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
     {
@@ -56,17 +58,32 @@ void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string 
 
     enumWritter.Flush(monogamePlatformDir);
     structWritter.Flush(monogamePlatformDir);
+
+    Console.WriteLine($"Generated `{Path.GetFileName(monogameFrameworkPath)}` CTypes!");
 }
 
+// We use the artifact directory to get to the repo root.
 var repoDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../../../../../");
-GenerateCTypeBindings(
-    repoDirectory,
-    "native/monogame/include",
-    "Artifacts/MonoGame.Framework/Native/Debug/MonoGame.Framework.dll",
-    "MonoGame.Interop.");
 
-GenerateCTypeBindings(
-    repoDirectory,
-    "native/pipeline/include",
-    "Artifacts/MonoGame.Framework.Content.Pipeline/Debug/MonoGame.Framework.Content.Pipeline.dll",
-    "MonoGame.Framework.Content.Pipeline.Interop.");
+if (args.Length < 3)
+{
+    Console.WriteLine($"MonoGame.Generator.CTypes");
+    Console.WriteLine($"\tMonoGame.Generator.CTypes.EXE <output dir> <assembly path> <namespace prefix>");
+    Console.WriteLine();
+    Console.WriteLine($"Invalid command line!");
+    return 1;
+}
+
+try
+{
+    GenerateCTypeBindings(repoDirectory, args[0], args[1], args[2]);
+}
+catch (Exception ex)
+{
+    Console.WriteLine($"MonoGame.Generator.CTypes failed!");
+    Console.WriteLine(ex.Message);
+    Console.WriteLine(ex.StackTrace);
+    return 1;
+}
+
+return 0;

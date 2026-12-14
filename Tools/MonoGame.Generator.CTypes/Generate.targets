@@ -1,0 +1,42 @@
+<!--
+  MonoGame - Copyright (C) MonoGame Foundation, Inc
+  This file is subject to the terms and conditions defined in
+  file 'LICENSE.txt', which is part of this source code package.
+-->
+
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+	<Target Name="RunCTypesGenerator"
+			DependsOnTargets="CoreCompile;CopyFilesToOutputDirectory"
+			AfterTargets="CopyFilesToOutputDirectory"
+			BeforeTargets="BuildMGCPW;BuildMGCPU">
+
+		<PropertyGroup>
+			<_CTypesProj>$(MSBuildThisFileDirectory)MonoGame.Generator.CTypes.csproj</_CTypesProj>
+			<_CTypesDll>$(MSBuildThisFileDirectory)bin\Release\net8.0\MonoGame.Generator.CTypes.dll</_CTypesDll>
+		</PropertyGroup>
+
+		<Error Condition="'$(CTypesOutput)' == ''" Text="CTypesOutput was not set!" />
+		<Error Condition="'$(CTypesInputDll)' == ''" Text="CTypesInputDll was not set!" />
+		<Error Condition="'$(CTypesNamespace)' == ''" Text="CTypesNamespace was not set!" />
+
+		<!-- Build the generator quietly to avoid more spew in the output. -->
+		<Exec Command="dotnet build &quot;$(_CTypesProj)&quot; -c Release -nologo -v q"
+			  StandardOutputImportance="low"
+			  EchoOff="true">
+			<Output TaskParameter="ExitCode" PropertyName="_ExitCode" />
+		</Exec>
+		<Error Condition="'$(_ExitCode)' != '0'" Text="MonoGame.Generator.CTypes compile failed with exit code: $(_ExitCode)" />		
+		<Error Condition="'$(_CTypesDll)' == '' Or !Exists('$(_CTypesDll)')" Text="MonoGame.Generator.CTypes generator failed to build." />
+
+		<!-- Run the generator. -->		
+		<Exec Command="dotnet &quot;$(_CTypesDll)&quot; &quot;$(CTypesOutput)&quot; &quot;$(CTypesInputDll)&quot; &quot;$(CTypesNamespace)&quot;"
+		  WorkingDirectory="$(MSBuildThisFileDirectory)"
+		  IgnoreExitCode="true">
+			<Output TaskParameter="ExitCode" PropertyName="_ExitCode" />
+		</Exec>
+		<Error Condition="'$(_ExitCode)' != '0'" Text="CTypes generator failed with exit code $(_ExitCode)." />
+
+	</Target>
+
+</Project>

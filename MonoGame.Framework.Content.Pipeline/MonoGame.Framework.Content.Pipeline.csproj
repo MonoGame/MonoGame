@@ -18,6 +18,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <CTypesOutput>native/pipeline/include</CTypesOutput>
+    <CTypesInputDll>Artifacts\MonoGame.Framework.Content.Pipeline\$(Configuration)\MonoGame.Framework.Content.Pipeline.dll</CTypesInputDll>
+    <CTypesNamespace>MonoGame.Framework.Content.Pipeline.Interop.</CTypesNamespace>	  
   </PropertyGroup>
 
   <PropertyGroup>
@@ -129,8 +132,11 @@
   <Import Project="..\PlayStation4\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation4\MonoGame.Effect.Compiler.targets')" />
   <Import Project="..\PlayStation5\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation5\MonoGame.Effect.Compiler.targets')" />
   <Import Project="..\GDKX\MonoGame.Effect.Compiler.targets" Condition="exists('..\GDKX\MonoGame.Effect.Compiler.targets')" />
-
-  <Target Name="BuildMGCPW" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'" BeforeTargets="CollectPackageReferences">
+	
+  <!-- Generate the ctypes needed by the native pipeline -->
+  <Import Project="..\Tools\MonoGame.Generator.CTypes\Generate.targets" />
+	
+  <Target Name="BuildMGCPW" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'" AfterTargets="RunCTypesGenerator">
     <Exec Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="MGMSBuild" />
     </Exec>
@@ -142,7 +148,7 @@
     <Exec Command="&quot;$(MGMSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=ARM64" WorkingDirectory="../native/pipeline/" Condition="'$(BuildingInsideVisualStudio)' != 'true'" />
   </Target>
 
-  <Target Name="BuildMGCPU" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT'" BeforeTargets="CollectPackageReferences">
+  <Target Name="BuildMGCPU" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT'" AfterTargets="RunCTypesGenerator">
     <PropertyGroup>
       <!-- Linux/macOS: build for the host architecture (no cross-compilation) -->
       <NativeArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</NativeArch>
@@ -151,5 +157,5 @@
     <Exec Command="premake5 --mg-arch=$(NativeArch) gmake" WorkingDirectory="../native/pipeline/" />
     <Exec Command="make config=$(Configuration.ToLower())" WorkingDirectory="../native/pipeline/" />
   </Target>
-
+	
 </Project>
