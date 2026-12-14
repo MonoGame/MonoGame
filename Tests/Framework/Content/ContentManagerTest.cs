@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net.Http.Headers;
+using System.Reflection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Content;
@@ -58,6 +60,28 @@ namespace MonoGame.Tests.Content
             var exception = Assert.Throws<ContentLoadException>(() => content.Load<SoundEffect>(Paths.Texture("UniquePng")));
             StringAssert.StartsWith("The content file was not found.", exception.Message);
             Assert.IsInstanceOf(typeof(FileNotFoundException), exception.InnerException);
+        }
+
+        [Test]
+        [TestCase("System.Char, System.Private.CoreLib, Version=8.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e", "System.Char, System.Private.CoreLib")]
+        [TestCase("Microsoft.Xna.Framework.Content.ListReader`1[[System.Char, System.Private.CoreLib, Version=9.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]", "Microsoft.Xna.Framework.Content.ListReader`1[[System.Char, System.Private.CoreLib]]")]
+        [TestCase("Microsoft.Xna.Framework.Content.ListReader`1[[System.Char, System.Private.CoreLib, Version=8.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]", "Microsoft.Xna.Framework.Content.ListReader`1[[System.Char, System.Private.CoreLib]]")]
+        public void StripOutDotNetAssemblyVersions(string testcase, string expected)
+        {
+            var replaced = ContentTypeReaderManager.PrepareType(testcase);
+            Assert.AreEqual(expected, replaced);
+        }
+
+        [Test]
+        [TestCase("DataFont")]
+        [TestCase("Default")]
+        [TestCase("JingJing")]
+        [TestCase("Roboto")]
+        public void LoadAssetReadersHandlesDotNEtVersions(string testcase)
+        {
+            ContentManager content = new ContentManager(game.Services);
+            var font = content.Load<SpriteFont>($"Assets/Fonts/{testcase}");
+            Assert.IsNotNull(font);
         }
     }
 }
