@@ -347,7 +347,10 @@ internal class NativeGameWindow : GameWindow
             MGP.Window_SetPosition(_handle, _positionX, _positionY);
 
         if (IsFullScreen)
+        {
             MGP.Window_EnterFullScreen(_handle, (byte)(HardwareModeSwitch ? 1 : 0));
+            IsFullScreen = MGP.Window_GetIsFullscreen(_handle) != 0;
+        }
 
         if (_visible)
             MGP.Window_Show(_handle, 1);
@@ -375,24 +378,32 @@ internal class NativeGameWindow : GameWindow
 
     public unsafe void OnPresentationChanged(PresentationParameters pp)
     {
-        if (pp.IsFullScreen && pp.HardwareModeSwitch && IsFullScreen && HardwareModeSwitch)
+        if (pp.IsFullScreen
+            && (!IsFullScreen || pp.HardwareModeSwitch != HardwareModeSwitch))
         {
-            // Nothing changed... what do we do here?
-        }
-        else if (pp.IsFullScreen && (!IsFullScreen || pp.HardwareModeSwitch != HardwareModeSwitch))
-        {
-            IsFullScreen = pp.IsFullScreen;
             HardwareModeSwitch = pp.HardwareModeSwitch;
 
             if (HasCreatedWindow)
+            {
                 MGP.Window_EnterFullScreen(_handle, (byte)(HardwareModeSwitch ? 1 : 0));
+                IsFullScreen = MGP.Window_GetIsFullscreen(_handle) != 0;
+            }
+            else
+            {
+                IsFullScreen = true;
+            }
         }
-        else if (!pp.IsFullScreen && IsFullScreen)
+        else if (!pp.IsFullScreen)
         {
-            IsFullScreen = pp.IsFullScreen;
-
             if (HasCreatedWindow)
+            {
                 MGP.Window_ExitFullScreen(_handle);
+                IsFullScreen = MGP.Window_GetIsFullscreen(_handle) != 0;
+            }
+            else
+            {
+                IsFullScreen = false;
+            }
         }
 
         if (_width == pp.BackBufferWidth && _height == pp.BackBufferHeight)
@@ -405,7 +416,22 @@ internal class NativeGameWindow : GameWindow
             MGP.Window_SetClientSize(_handle, pp.BackBufferWidth, pp.BackBufferHeight);
     }
 
-    public unsafe void ClientResize(int width, int height)
+    internal void FullscreenChanged(bool fullscreen)
+    {
+        IsFullScreen = fullscreen;
+    }
+
+    public void ClientResize(int width, int height)
+    {
+        ClientResize(width, height, true);
+    }
+
+    internal void OnWindowResized(int width, int height)
+    {
+        ClientResize(width, height, false);
+    }
+
+    private unsafe void ClientResize(int width, int height, bool setWindowSize)
     {
         if (_width == width && _height == height)
             return;
@@ -413,29 +439,10 @@ internal class NativeGameWindow : GameWindow
         _width = width;
         _height = height;
 
-        if (HasCreatedWindow)
+        if (setWindowSize && HasCreatedWindow)
             MGP.Window_SetClientSize(_handle, width, height);
 
-        var graphicsDevice = _platform.Game.GraphicsDevice;
-
-        var presentationParameters = graphicsDevice.PresentationParameters;
-        presentationParameters.BackBufferWidth = width;
-        presentationParameters.BackBufferHeight = height;
-        graphicsDevice.Viewport = new Viewport(0, 0, width, height);
-        graphicsDevice.ScissorRectangle = new Rectangle(0, 0, width, height);
-
-        // Recreate the native swapchain to match the new window dimensions.
-        // This is not necessary for OpenGL, because backbuffer is tied to the window surface.
-        // But it is necessary for the native backends, as it is for DX11.
-        MGG.GraphicsDevice_ResizeSwapchain(
-            graphicsDevice.Handle,
-            presentationParameters.DeviceWindowHandle,
-            width,
-            height,
-            presentationParameters.BackBufferFormat,
-            presentationParameters.DepthStencilFormat,
-            presentationParameters.MultiSampleCount,
-            presentationParameters.PresentationInterval.GetSyncInterval());
+        _platform.Game.GraphicsDevice?.OnClientResize(width, height);
 
         OnClientSizeChanged();
     }
