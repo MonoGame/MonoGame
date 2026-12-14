@@ -3,6 +3,8 @@ using System.IO;
 using MonoGame.Interop;
 using System.Runtime.InteropServices;
 
+namespace MonoGame.Interop;
+
 internal unsafe class ReadOnlyAssetStream : Stream
 {
     private MG_Asset* _asset;
@@ -25,13 +27,13 @@ internal unsafe class ReadOnlyAssetStream : Stream
             if (value < 0 || value > _length)
                 throw new ArgumentOutOfRangeException();
 
-            _position = MG.AssetSeek(_asset, value, (int)SeekOrigin.Begin);
+            _position = MGAsset.Seek(_asset, value, (int)SeekOrigin.Begin);
         }
     }
 
     public ReadOnlyAssetStream(string assetname)
     {
-        if (MG.AssetOpen(assetname, out _asset, out _length) == 0)
+        if (MGAsset.Open(assetname, out _asset, out _length) == 0)
             throw new FileNotFoundException("Asset not found", assetname);
     }
 
@@ -49,7 +51,7 @@ internal unsafe class ReadOnlyAssetStream : Stream
 
         int bytesRead;
         fixed (byte* b = buffer)
-            bytesRead = MG.AssetRead(_asset, b, count);
+            bytesRead = MGAsset.Read(_asset, b, count);
         _position += bytesRead;
 
         return bytesRead;
@@ -57,7 +59,7 @@ internal unsafe class ReadOnlyAssetStream : Stream
 
     public override long Seek(long offset, SeekOrigin origin)
     {
-        var newPosition = MG.AssetSeek(_asset, offset, (int)origin);
+        var newPosition = MGAsset.Seek(_asset, offset, (int)origin);
         if (newPosition < 0 || newPosition > _length)
             throw new ArgumentOutOfRangeException();
 
@@ -80,7 +82,7 @@ internal unsafe class ReadOnlyAssetStream : Stream
     {
         if (_asset != null)
         {
-            MG.AssetClose(_asset);
+            MGAsset.Close(_asset);
             _asset = null;
         }
 
@@ -93,21 +95,21 @@ internal readonly struct MG_Asset
 {
 }
 
-internal static unsafe partial class MG
+internal static unsafe partial class MGAsset
 {
     public const string MonoGameNativeDLL = "mgruntime";
 
     [DllImport(MonoGameNativeDLL, EntryPoint = "MG_Asset_Open", ExactSpelling = true)]
-    public static extern byte AssetOpen(string assetname, out MG_Asset* file, out long length);
+    public static extern byte Open(string assetname, out MG_Asset* file, out long length);
 
     [DllImport(MonoGameNativeDLL, EntryPoint = "MG_Asset_Read", ExactSpelling = true)]
-    public static extern int AssetRead(MG_Asset* file, byte* buffer, long count);
+    public static extern int Read(MG_Asset* file, byte* buffer, long count);
 
     [DllImport(MonoGameNativeDLL, EntryPoint = "MG_Asset_Seek", ExactSpelling = true)]
-    public static extern long AssetSeek(MG_Asset* file, long offset, int origin);
+    public static extern long Seek(MG_Asset* file, long offset, int origin);
 
     [DllImport(MonoGameNativeDLL, EntryPoint = "MG_Asset_Close", ExactSpelling = true)]
-    public static extern void AssetClose(MG_Asset* file);
+    public static extern void Close(MG_Asset* file);
 
     public static Stream OpenRead(string path)
     {

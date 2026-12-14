@@ -33,7 +33,7 @@ partial class TitleContainer
         try
         {
             var absolutePath = MGP.Platform_MakePath(Location, safeName);
-            return MG.OpenRead(absolutePath);
+            return MGAsset.OpenRead(absolutePath);
         }
         catch
         {
