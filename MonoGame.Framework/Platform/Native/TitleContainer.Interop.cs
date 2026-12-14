@@ -51,7 +51,7 @@ internal unsafe class ReadOnlyAssetStream : Stream
 
         int bytesRead;
         fixed (byte* b = buffer)
-            bytesRead = MGAsset.Read(_asset, b, count);
+            bytesRead = MGAsset.Read(_asset, b + offset, count);
         _position += bytesRead;
 
         return bytesRead;
