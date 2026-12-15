@@ -118,10 +118,10 @@ public class ContentBuildCoordinatorTests
         }
     }
 
-    private static Thread StartDedicatedThread(Action action, out Task completion)
+    private static void StartDedicatedThread(Action action, out Thread thread, out Task completion)
     {
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new Thread(() =>
+        thread = new Thread(() =>
         {
             try
             {
@@ -139,8 +139,6 @@ public class ContentBuildCoordinatorTests
 
         completion = tcs.Task;
         thread.Start();
-
-        return thread;
     }
 
     private static void WaitForThreadBlocked(Thread thread)
@@ -288,7 +286,7 @@ public class ContentBuildCoordinatorTests
         var waiterCount = 5;
         using var waitersApproaching = new CountdownEvent(waiterCount);
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunSingleFlight(
                     "asset.txt",
@@ -304,6 +302,7 @@ public class ContentBuildCoordinatorTests
                     onSharedResult: _ =>
                         Assert.Fail("Owner must not invoke onSharedResult."));
             },
+            out _,
             out var ownerCompletion);
 
         Assert.IsTrue(ownerEntered.Wait(TestTimeout));
@@ -312,7 +311,7 @@ public class ContentBuildCoordinatorTests
         var waiterCompletions = new Task[waiterCount];
         for (var i = 0; i < waiterCount; i++)
         {
-            waiterThreads[i] = StartDedicatedThread(() =>
+            StartDedicatedThread(() =>
                 {
                     waitersApproaching.Signal();
 
@@ -327,6 +326,7 @@ public class ContentBuildCoordinatorTests
                         },
                         onSharedResult: waiterResults.Add);
                 },
+                out waiterThreads[i],
                 out waiterCompletions[i]);
         }
 
@@ -364,7 +364,7 @@ public class ContentBuildCoordinatorTests
         ContentBuildCoordinator.BuildResult? capturedWaiterResult = null;
         var insensitiveExecutions = 0;
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 insensitiveCoordinator.RunSingleFlight(
                     "DirA/SharedAsset.txt",
@@ -381,11 +381,12 @@ public class ContentBuildCoordinatorTests
                     },
                     onSharedResult: _ => { });
             },
+            out _,
             out var ownerTask);
 
         Assert.IsTrue(ownerEntered.Wait(TestTimeout));
 
-        var waiterThread = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 waiterApproaching.Set();
 
@@ -401,6 +402,7 @@ public class ContentBuildCoordinatorTests
                     },
                     onSharedResult: result => capturedWaiterResult = result);
             },
+            out var waiterThread,
             out var waiterTask);
 
         Assert.IsTrue(waiterApproaching.Wait(TestTimeout));
@@ -419,7 +421,7 @@ public class ContentBuildCoordinatorTests
         using var concurrentBarrier = new Barrier(2);
         var sensitiveExecutions = 0;
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 sensitiveCoordinator.RunSingleFlight(
                     "DirA/SharedAsset.txt",
@@ -435,9 +437,10 @@ public class ContentBuildCoordinatorTests
                     onSharedResult: _ =>
                         Assert.Fail("Expected independent flight for distinct casing."));
             },
+            out _,
             out var sensitiveUpperTask);
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 sensitiveCoordinator.RunSingleFlight(
                     "DirB/sharedasset.txt",
@@ -453,6 +456,7 @@ public class ContentBuildCoordinatorTests
                     onSharedResult: _ =>
                         Assert.Fail("Expected independent flight for distinct casing."));
             },
+            out _,
             out var sensitiveLowerTask);
 
         Assert.IsTrue(Task.WaitAll([sensitiveUpperTask, sensitiveLowerTask], TestTimeout));
@@ -696,9 +700,15 @@ public class ContentBuildCoordinatorTests
             }
         }
 
-        _ = StartDedicatedThread(() => RunNode("a.txt", "Content/a.xnb", "b.txt", "Content/b.xnb"), out var t1);
-        _ = StartDedicatedThread(() => RunNode("b.txt", "Content/b.xnb", "c.txt", "Content/c.xnb"), out var t2);
-        _ = StartDedicatedThread(() => RunNode("c.txt", "Content/c.xnb", "a.txt", "Content/a.xnb"), out var t3);
+        StartDedicatedThread(() => RunNode("a.txt", "Content/a.xnb", "b.txt", "Content/b.xnb"),
+            out _,
+            out var t1);
+        StartDedicatedThread(() => RunNode("b.txt", "Content/b.xnb", "c.txt", "Content/c.xnb"),
+            out _,
+            out var t2);
+        StartDedicatedThread(() => RunNode("c.txt", "Content/c.xnb", "a.txt", "Content/a.xnb"),
+            out _,
+            out var t3);
 
         Assert.IsTrue(Task.WaitAll([t1, t2, t3], TestTimeout), "Three-thread circular dependency deadlocked!");
         Assert.GreaterOrEqual(pipelineExceptions, 1);
@@ -733,7 +743,7 @@ public class ContentBuildCoordinatorTests
         Thread? t2Ref = null;
         Exception? childException = null;
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunSingleFlight(
                     "a.txt",
@@ -748,7 +758,7 @@ public class ContentBuildCoordinatorTests
 
                         // Spawn a child thread inheriting AsyncLocal _activeBuildStack = { "Content/a.xnb" }
                         // with a distinct ManagedThreadId from T1, requesting "Content/b.xnb" (owned by T2, which waits on "Content/a.xnb").
-                        _ = StartDedicatedThread(() =>
+                        StartDedicatedThread(() =>
                             {
                                 try
                                 {
@@ -764,6 +774,7 @@ public class ContentBuildCoordinatorTests
                                     childException = ex;
                                 }
                             },
+                            out _,
                             out var childTask);
 
                         Assert.IsTrue(childTask.Wait(TestTimeout), "AsyncLocal fan-out cycle deadlocked!");
@@ -771,9 +782,10 @@ public class ContentBuildCoordinatorTests
                     },
                     onSharedResult: _ => { });
             },
+            out _,
             out var t1Task);
 
-        t2Ref = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 Assert.IsTrue(aStarted.Wait(TestTimeout));
                 coordinator.RunSingleFlight(
@@ -794,6 +806,7 @@ public class ContentBuildCoordinatorTests
                     },
                     onSharedResult: _ => { });
             },
+            out t2Ref,
             out var t2Task);
 
         Assert.IsTrue(Task.WaitAll([t1Task, t2Task], TestTimeout));
@@ -860,16 +873,18 @@ public class ContentBuildCoordinatorTests
             }
         }
 
-        _ = StartDedicatedThread(() => RunGatedNode("a.txt",
+        StartDedicatedThread(() => RunGatedNode("a.txt",
                 "Content/a.xnb",
                 "b.txt",
                 "Content/b.xnb"),
+            out _,
             out var t1);
 
-        _ = StartDedicatedThread(() => RunGatedNode("b.txt",
+        StartDedicatedThread(() => RunGatedNode("b.txt",
                 "Content/b.xnb",
                 "a.txt",
                 "Content/a.xnb"),
+            out _,
             out var t2);
 
         Assert.IsTrue(Task.WaitAll([t1, t2], TestTimeout), "Circular dependency inside a job with ConcurrencyLimit = 1 timed out instead of throwing PipelineException!");
@@ -887,7 +902,7 @@ public class ContentBuildCoordinatorTests
 
         for (var i = 0; i < workerCount; i++)
         {
-            _ = StartDedicatedThread(() =>
+            StartDedicatedThread(() =>
                 {
                     var value = coordinator.RunConcurrentJob(new TestJobA(0), () =>
                     {
@@ -898,6 +913,7 @@ public class ContentBuildCoordinatorTests
 
                     Assert.AreEqual(123, value);
                 },
+                out _,
                 out tasks[i]);
         }
 
@@ -917,7 +933,7 @@ public class ContentBuildCoordinatorTests
 
         Task StartBaseWorker()
         {
-            _ = StartDedicatedThread(() =>
+            StartDedicatedThread(() =>
                 {
                     coordinator.RunConcurrentJob(new TestJobA(2), () =>
                         baseTracker.Track(() =>
@@ -928,6 +944,7 @@ public class ContentBuildCoordinatorTests
                             return 1;
                         }));
                 },
+                out _,
                 out var task);
 
             return task;
@@ -940,7 +957,7 @@ public class ContentBuildCoordinatorTests
         Assert.AreEqual(2, baseTracker.Active);
 
         // 3rd TestJobA(2) caller must block while 2 holders are active.
-        var thirdThread = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 thirdBaseApproaching.Set();
                 coordinator.RunConcurrentJob(new TestJobA(2), () =>
@@ -951,6 +968,7 @@ public class ContentBuildCoordinatorTests
                         return 1;
                     }));
             },
+            out var thirdThread,
             out var t3);
 
         Assert.IsTrue(thirdBaseApproaching.Wait(TestTimeout));
@@ -958,12 +976,13 @@ public class ContentBuildCoordinatorTests
         Assert.AreEqual(0, Volatile.Read(ref thirdBaseEntered));
 
         // DerivedTestJobA has a distinct concrete Type and must NOT be blocked by TestJobA's full pool.
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 var derivedResult = coordinator.RunConcurrentJob(new DerivedTestJobA(1), () => 77);
 
                 Assert.AreEqual(77, derivedResult);
             },
+            out _,
             out var derivedTask);
 
         Assert.IsTrue(derivedTask.Wait(TestTimeout), "Derived concrete job type should have an isolated pool.");
@@ -987,7 +1006,7 @@ public class ContentBuildCoordinatorTests
         {
             var incomingEntered = 0;
 
-            _ = StartDedicatedThread(() =>
+            StartDedicatedThread(() =>
                 {
                     coordinator.RunConcurrentJob(new TestJobA(3), () =>
                     {
@@ -996,11 +1015,12 @@ public class ContentBuildCoordinatorTests
                         return 0;
                     });
                 },
+                out _,
                 out var holderTask);
 
             Assert.IsTrue(holderEntered.Wait(TestTimeout));
 
-            var incomingThread = StartDedicatedThread(() =>
+            StartDedicatedThread(() =>
                 {
                     incomingApproaching.Set();
                     coordinator.RunConcurrentJob(new TestJobA(1), () =>
@@ -1009,6 +1029,7 @@ public class ContentBuildCoordinatorTests
                         return 0;
                     });
                 },
+                out var incomingThread,
                 out var incomingTask);
 
             Assert.IsTrue(incomingApproaching.Wait(TestTimeout));
@@ -1030,7 +1051,7 @@ public class ContentBuildCoordinatorTests
         {
             var incomingEntered = 0;
 
-            _ = StartDedicatedThread(() =>
+            StartDedicatedThread(() =>
                 {
                     coordinator.RunConcurrentJob(new TestJobA(1), () =>
                     {
@@ -1040,11 +1061,12 @@ public class ContentBuildCoordinatorTests
                         return 0;
                     });
                 },
+                out _,
                 out var holderTask);
 
             Assert.IsTrue(holderEntered.Wait(TestTimeout));
 
-            var incomingThread = StartDedicatedThread(() =>
+            StartDedicatedThread(() =>
                 {
                     incomingApproaching.Set();
                     coordinator.RunConcurrentJob(new TestJobA(3), () =>
@@ -1054,6 +1076,7 @@ public class ContentBuildCoordinatorTests
                         return 0;
                     });
                 },
+                out var incomingThread,
                 out var incomingTask);
 
             Assert.IsTrue(incomingApproaching.Wait(TestTimeout));
@@ -1091,7 +1114,7 @@ public class ContentBuildCoordinatorTests
 
             // Also start a lingering child thread inheriting this AsyncLocal _heldHolders,
             // gated until after this outer job returns and marks holder.Released = true.
-            lingeringChildThread = StartDedicatedThread(() =>
+            StartDedicatedThread(() =>
                 {
                     Assert.IsTrue(allowLingeringChildToRun.Wait(TestTimeout));
                     lingeringChildApproaching.Set();
@@ -1102,6 +1125,7 @@ public class ContentBuildCoordinatorTests
                         return 0;
                     });
                 },
+                out lingeringChildThread,
                 out lingeringChildTask);
 
             return sameThreadInner + activeChildTask.Result;
@@ -1114,7 +1138,7 @@ public class ContentBuildCoordinatorTests
         using var siblingEntered = new ManualResetEventSlim(false);
         using var releaseSibling = new ManualResetEventSlim(false);
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobA(1), () =>
                 {
@@ -1124,6 +1148,7 @@ public class ContentBuildCoordinatorTests
                     return 0;
                 });
             },
+            out _,
             out var siblingTask);
 
         Assert.IsTrue(siblingEntered.Wait(TestTimeout));
@@ -1162,7 +1187,7 @@ public class ContentBuildCoordinatorTests
         var trackerC = new ConcurrencyTracker();
         using var allHoldingOuter = new Barrier(3);
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobA(1), () =>
                     trackerA.Track(() =>
@@ -1178,9 +1203,10 @@ public class ContentBuildCoordinatorTests
                                 })));
                     }));
             },
+            out _,
             out var t1);
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobB(1), () =>
                     trackerB.Track(() =>
@@ -1196,9 +1222,10 @@ public class ContentBuildCoordinatorTests
                                 })));
                     }));
             },
+            out _,
             out var t2);
 
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobC(1), () =>
                     trackerC.Track(() =>
@@ -1214,6 +1241,7 @@ public class ContentBuildCoordinatorTests
                                 })));
                     }));
             },
+            out _,
             out var t3);
 
         Assert.IsTrue(Task.WaitAll([t1, t2, t3], TestTimeout), "Three-long-job-cycle deadlocked!");
@@ -1240,7 +1268,7 @@ public class ContentBuildCoordinatorTests
         Thread? t3Thread = null;
 
         // T3 owns single-flight "Content/x.xnb".
-        t3Thread = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunSingleFlight(
                     "x.txt",
@@ -1268,12 +1296,13 @@ public class ContentBuildCoordinatorTests
                     },
                     onSharedResult: _ => { });
             },
+            out t3Thread,
             out var t3Task);
 
         Assert.IsTrue(xClaimed.Wait(TestTimeout));
 
         // T1 acquires slot 1 of TestJobA(2) and blocks waiting on "Content/x.xnb".
-        t1Thread = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobA(2), () =>
                     holderTracker.Track(() =>
@@ -1290,12 +1319,13 @@ public class ContentBuildCoordinatorTests
                         return 0;
                     }));
             },
+            out t1Thread,
             out var t1Task);
 
         Assert.IsTrue(t1InPool.Wait(TestTimeout));
 
         // T2 acquires slot 2 of TestJobA(2) and stays actively running (Executing == 1).
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobA(2), () =>
                     holderTracker.Track(() =>
@@ -1306,6 +1336,7 @@ public class ContentBuildCoordinatorTests
                         return 0;
                     }));
             },
+            out _,
             out var t2Task);
 
         Assert.IsTrue(t3ApproachingPool.Wait(TestTimeout));
@@ -1340,7 +1371,7 @@ public class ContentBuildCoordinatorTests
 
         // T2 owns "Content/x.xnb", launches async child T3 that borrows TestJobA(1),
         // and finishes "Content/x.xnb" while T3 is still actively executing inside TestJobA(1).
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunSingleFlight(
                     "x.txt",
@@ -1352,7 +1383,7 @@ public class ContentBuildCoordinatorTests
                         Assert.IsTrue(t1ApproachingX.Wait(TestTimeout));
                         WaitForThreadBlocked(t1Thread!);
 
-                        _ = StartDedicatedThread(() =>
+                        StartDedicatedThread(() =>
                             {
                                 coordinator.RunConcurrentJob(new TestJobA(1), () =>
                                     activeInPoolA.Track(() =>
@@ -1363,6 +1394,7 @@ public class ContentBuildCoordinatorTests
                                         return 0;
                                     }));
                             },
+                            out _,
                             out t3Task);
 
                         Assert.IsTrue(t3EnteredPoolA.Wait(TestTimeout));
@@ -1371,12 +1403,13 @@ public class ContentBuildCoordinatorTests
                     },
                     onSharedResult: _ => { });
             },
+            out _,
             out var t2Task);
 
         Assert.IsTrue(xStarted.Wait(TestTimeout));
 
         // T1 holds TestJobA(1) and blocks waiting on "content/x.xnb".
-        t1Thread = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobA(1), () =>
                     activeInPoolA.Track(() =>
@@ -1395,6 +1428,7 @@ public class ContentBuildCoordinatorTests
                         });
                     }));
             },
+            out t1Thread,
             out var t1Task);
 
         // Wait until T2 has completely finished "Content/x.xnb" (Completion.SetResult already fired).
@@ -1436,7 +1470,7 @@ public class ContentBuildCoordinatorTests
 
         // T4 owns "Content/y.xnb", spawns T2 (inheriting ActiveBuilds = { "Content/y.xnb" }),
         // and finishes "Content/y.xnb" once T2 has borrowed TestJobA(1), freeing T3 from TestJobB(2).
-        _ = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunSingleFlight(
                     "y.txt",
@@ -1446,7 +1480,7 @@ public class ContentBuildCoordinatorTests
                     {
                         yStarted.Set();
 
-                        _ = StartDedicatedThread(() =>
+                        StartDedicatedThread(() =>
                             {
                                 coordinator.RunConcurrentJob(new TestJobB(2), () =>
                                 {
@@ -1471,6 +1505,7 @@ public class ContentBuildCoordinatorTests
                                     return 0;
                                 });
                             },
+                            out _,
                             out t2Task);
 
                         Assert.IsTrue(t2EnteredA.Wait(TestTimeout));
@@ -1479,13 +1514,14 @@ public class ContentBuildCoordinatorTests
                     },
                     onSharedResult: _ => { });
             },
+            out _,
             out var t4Task);
 
         Assert.IsTrue(yStarted.Wait(TestTimeout));
         Assert.IsTrue(t2EnteredB.Wait(TestTimeout));
 
         // T3 takes the second slot of TestJobB(2) and blocks on "Content/y.xnb".
-        t3Thread = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobB(2), () =>
                 {
@@ -1500,13 +1536,14 @@ public class ContentBuildCoordinatorTests
                     return 0;
                 });
             },
+            out t3Thread,
             out var t3Task);
 
         Assert.IsTrue(t3ApproachingY.Wait(TestTimeout));
         WaitForThreadBlocked(t3Thread);
 
         // T1 holds TestJobA(1) and blocks waiting for full TestJobB(2).
-        t1Thread = StartDedicatedThread(() =>
+        StartDedicatedThread(() =>
             {
                 coordinator.RunConcurrentJob(new TestJobA(1), () =>
                     activeInPoolA.Track(() =>
@@ -1522,6 +1559,7 @@ public class ContentBuildCoordinatorTests
                             }));
                     }));
             },
+            out t1Thread,
             out var t1Task);
 
         // Wait for T4 ("Content/y.xnb") and T3 to finish completely, freeing a slot in TestJobB(2)
