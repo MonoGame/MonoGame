@@ -15,11 +15,17 @@ public sealed class BuildNativeTask : FrostingTask<BuildContext>
         // process user first here
         context.CreateDirectory("Artifacts/native/mgruntime");
 
+        // Build the native framework first which will generate the interop headers.
+        var nativeFramework = context.GetProjectPath(ProjectType.Framework, "Native");
+        context.DotNetBuild(nativeFramework);
+
+        // Run premake and build the native runtimes.
         var buildPremake = new BuildPremake();
         buildPremake.Run(context, "mgruntime", "native/monogame", "monogame.sln");
         buildPremake.Run(context, "mgpipeline", "native/pipeline", "pipeline.sln");
 
-        context.DotNetPack(context.GetProjectPath(ProjectType.Framework, "Native"), context.DotNetPackSettings);
+        // Package the native framework with the runtimes.
+        context.DotNetPack(nativeFramework, context.DotNetPackSettings);
         context.DotNetPack("src/NuGetPackages/MonoGame.Framework/MonoGame.Framework.csproj", context.DotNetPackSettings);
 
         // MonoGame.Runtime.* NuGet packages are packed in the "Pack Native Runtime" task,
