@@ -15,9 +15,10 @@ public sealed class BuildNativeTask : FrostingTask<BuildContext>
         // process user first here
         context.CreateDirectory("Artifacts/native/mgruntime");
 
-        // Build the native framework first which will generate the interop headers.
+        // Build the native framework and pipeline first which will generate the interop headers.
         var nativeFramework = context.GetProjectPath(ProjectType.Framework, "Native");
         context.DotNetBuild(nativeFramework);
+        context.DotNetBuild(context.GetProjectPath(ProjectType.ContentPipeline));
 
         // Run premake and build the native runtimes.
         var buildPremake = new BuildPremake();
