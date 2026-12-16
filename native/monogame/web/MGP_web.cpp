@@ -193,6 +193,15 @@ void MGP_Web_OnDropCompleteDispatched()
     MGP_Web_ReleaseNextDropBatch();
 }
 
+void MGP_Web_OnBrowserResizeDispatched(MGP_Window* window, mgint width, mgint height)
+{
+    MGP_WebWindowState* state = MGP_Web_GetWindowState(window);
+    if (state == nullptr || !state->hasNativeWindow || width <= 0 || height <= 0)
+        return;
+
+    MGP_Window_SetClientSize(window, width, height);
+}
+
 static void MGP_Web_QueueDroppedFile(const char* path)
 {
     if (path == nullptr || path[0] == '\0')
