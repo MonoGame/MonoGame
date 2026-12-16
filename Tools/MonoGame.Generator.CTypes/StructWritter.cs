@@ -138,7 +138,7 @@ class StructWritter
         _outputText.AppendLine();
     }
 
-    public void Flush(string dirPath)
+    public bool Flush(string dirPath)
     {
         foreach (var pair in _types)
             Generate(pair.Value);
@@ -146,7 +146,7 @@ class StructWritter
         var path = Path.Combine(dirPath, "api_structs.h");
         var text = _outputText.ToString().ReplaceLineEndings();
 
-        File.WriteAllText(path, text);
+        return Util.WriteIfModified(path, text);
     }
 
 }

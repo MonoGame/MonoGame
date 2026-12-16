@@ -102,7 +102,7 @@ class EnumWritter
         */
     }
 
-    public void Flush(string dirPath)
+    public bool Flush(string dirPath)
     {
         foreach (var pair in _types)
             Generate(pair.Value);
@@ -110,7 +110,7 @@ class EnumWritter
         var path = Path.Combine(dirPath, "api_enums.h");
         var text = _outputText.ToString().ReplaceLineEndings();
 
-        File.WriteAllText(path, text);
+        return Util.WriteIfModified(path, text);
     }
 
 }

@@ -7,10 +7,10 @@ using System;
 using System.IO;
 using System.Reflection;
 
-void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string assemblyPath, string namespacePrefix)
+void GenerateCTypeBindings(string outputDirectory, string assemblyPath, string namespacePrefix)
 {
-    var monogamePlatformDir = Path.GetFullPath(Path.Combine(repoDirectory, outputDirectory));
-    var monogameFrameworkPath = Path.GetFullPath(Path.Combine(repoDirectory, assemblyPath));
+    var monogamePlatformDir = Path.GetFullPath(outputDirectory);
+    var monogameFrameworkPath = Path.GetFullPath(assemblyPath);
 
     AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
     {
@@ -29,6 +29,7 @@ void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string 
     if (!Directory.Exists(monogamePlatformDir))
         Directory.CreateDirectory(monogamePlatformDir);
 
+    bool written = false;
     try
     {
         foreach (var type in assembly.GetTypes())
@@ -45,7 +46,7 @@ void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string 
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
                 writter.Append(method);
 
-            writter.Flush(monogamePlatformDir);
+            written |= writter.Flush(monogamePlatformDir);
         }
     }
     catch (ReflectionTypeLoadException ex)
@@ -56,14 +57,14 @@ void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string 
         throw;
     }
 
-    enumWritter.Flush(monogamePlatformDir);
-    structWritter.Flush(monogamePlatformDir);
+    written |= enumWritter.Flush(monogamePlatformDir);
+    written |= structWritter.Flush(monogamePlatformDir);
 
-    Console.WriteLine($"Generated `{Path.GetFileName(monogameFrameworkPath)}` CTypes!");
+    if (written)
+        Console.WriteLine($"Generated `{Path.GetFileName(monogameFrameworkPath)}` CTypes!");
+    else
+        Console.WriteLine($"Skipped `{Path.GetFileName(monogameFrameworkPath)}`, no changes!");
 }
-
-// We use the artifact directory to get to the repo root.
-var repoDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../../../../../");
 
 if (args.Length < 3)
 {
@@ -76,7 +77,7 @@ if (args.Length < 3)
 
 try
 {
-    GenerateCTypeBindings(repoDirectory, args[0], args[1], args[2]);
+    GenerateCTypeBindings(args[0], args[1], args[2]);
 }
 catch (Exception ex)
 {

@@ -18,8 +18,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <CTypesOutput>native/pipeline/include</CTypesOutput>
-    <CTypesInputDll>Artifacts\MonoGame.Framework.Content.Pipeline\$(Configuration)\MonoGame.Framework.Content.Pipeline.dll</CTypesInputDll>
+    <CTypesOutput>$(MSBuildThisFileDirectory)..\native\pipeline\include</CTypesOutput>
+    <CTypesInputDll>$(MSBuildThisFileDirectory)..\Artifacts\MonoGame.Framework.Content.Pipeline\$(Configuration)\MonoGame.Framework.Content.Pipeline.dll</CTypesInputDll>
     <CTypesNamespace>MonoGame.Framework.Content.Pipeline.Interop.</CTypesNamespace>	  
   </PropertyGroup>
 
@@ -132,11 +132,13 @@
   <Import Project="..\PlayStation4\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation4\MonoGame.Effect.Compiler.targets')" />
   <Import Project="..\PlayStation5\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation5\MonoGame.Effect.Compiler.targets')" />
   <Import Project="..\GDKX\MonoGame.Effect.Compiler.targets" Condition="exists('..\GDKX\MonoGame.Effect.Compiler.targets')" />
-	
+
+  
   <!-- Generate the ctypes needed by the native pipeline -->
+
   <Import Project="..\Tools\MonoGame.Generator.CTypes\Generate.targets" />
-	
-  <Target Name="BuildMGCPW" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'" AfterTargets="RunCTypesGenerator">
+  
+  <Target Name="BuildMGCPW" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'" AfterTargets="CopyFilesToOutputDirectory">
     <Exec Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="MGMSBuild" />
     </Exec>
@@ -148,7 +150,7 @@
     <Exec Command="&quot;$(MGMSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=ARM64" WorkingDirectory="../native/pipeline/" Condition="'$(BuildingInsideVisualStudio)' != 'true'" />
   </Target>
 
-  <Target Name="BuildMGCPU" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT'" AfterTargets="RunCTypesGenerator">
+  <Target Name="BuildMGCPU" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT'" AfterTargets="CopyFilesToOutputDirectory">
     <PropertyGroup>
       <!-- Linux/macOS: build for the host architecture (no cross-compilation) -->
       <NativeArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</NativeArch>

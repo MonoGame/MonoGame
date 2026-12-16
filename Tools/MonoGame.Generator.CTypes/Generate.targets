@@ -6,15 +6,28 @@
 
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
+	<PropertyGroup>
+		<_CTypesProj>$(MSBuildThisFileDirectory)MonoGame.Generator.CTypes.csproj</_CTypesProj>
+		<_CTypesDll>$(MSBuildThisFileDirectory)bin\Release\net8.0\MonoGame.Generator.CTypes.dll</_CTypesDll>
+		<_CTypesManifest>$(IntermediateOutputPath)ctypes.manifest</_CTypesManifest>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<UpToDateCheckOutput Include="$(CTypesOutput.TrimEnd('\/'))\api_*.h" />
+	</ItemGroup>
+	
+	<Target Name="ReadCTypesManifest" BeforeTargets="RunCTypesGenerator">
+		<ReadLinesFromFile File="$(_CTypesManifest)" Condition="Exists('$(_CTypesManifest)')">
+			<Output TaskParameter="Lines" ItemName="_CTypesOutputs" />
+		</ReadLinesFromFile>
+	</Target>
+	
 	<Target Name="RunCTypesGenerator"
 			DependsOnTargets="CoreCompile;CopyFilesToOutputDirectory"
 			AfterTargets="CopyFilesToOutputDirectory"
-			BeforeTargets="BuildMGCPW;BuildMGCPU">
-
-		<PropertyGroup>
-			<_CTypesProj>$(MSBuildThisFileDirectory)MonoGame.Generator.CTypes.csproj</_CTypesProj>
-			<_CTypesDll>$(MSBuildThisFileDirectory)bin\Release\net8.0\MonoGame.Generator.CTypes.dll</_CTypesDll>
-		</PropertyGroup>
+			BeforeTargets="BuildMGCPW;BuildMGCPU"
+			Inputs="$(CTypesInputDll);$(_CTypesDll)"
+			Outputs="@(_CTypesOutputs);$(_CTypesManifest)">
 
 		<Error Condition="'$(CTypesOutput)' == ''" Text="CTypesOutput was not set!" />
 		<Error Condition="'$(CTypesInputDll)' == ''" Text="CTypesInputDll was not set!" />
@@ -30,13 +43,28 @@
 		<Error Condition="'$(_CTypesDll)' == '' Or !Exists('$(_CTypesDll)')" Text="MonoGame.Generator.CTypes generator failed to build." />
 
 		<!-- Run the generator. -->		
-		<Exec Command="dotnet &quot;$(_CTypesDll)&quot; &quot;$(CTypesOutput)&quot; &quot;$(CTypesInputDll)&quot; &quot;$(CTypesNamespace)&quot;"
+		<Exec Command="dotnet &quot;$(_CTypesDll)&quot; &quot;$(CTypesOutput.TrimEnd('\/'))&quot; &quot;$(CTypesInputDll)&quot; &quot;$(CTypesNamespace)&quot;"
 		  WorkingDirectory="$(MSBuildThisFileDirectory)"
 		  IgnoreExitCode="true">
 			<Output TaskParameter="ExitCode" PropertyName="_ExitCode" />
 		</Exec>
 		<Error Condition="'$(_ExitCode)' != '0'" Text="CTypes generator failed with exit code $(_ExitCode)." />
 
+		<ItemGroup>
+			<_GeneratedHeaders Include="$(CTypesOutput.TrimEnd('\/'))\api_*.h" />
+		</ItemGroup>
+		<WriteLinesToFile File="$(_CTypesManifest)"
+						  Lines="@(_GeneratedHeaders)"
+						  Overwrite="true" />
+		
 	</Target>
 
+	<Target Name="CleanCTypesGenerator" AfterTargets="Clean">
+		<ItemGroup>
+			<_CTypesFilesToDelete Include="$(CTypesOutput)api_*.h" />
+			<_CTypesFilesToDelete Include="$(_CTypesManifest)" />
+		</ItemGroup>
+		<Delete Files="@(_CTypesFilesToDelete)" />
+	</Target>
+	
 </Project>
