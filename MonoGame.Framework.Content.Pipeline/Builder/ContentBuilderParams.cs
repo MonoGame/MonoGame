@@ -3,9 +3,7 @@
 // file 'LICENSE.txt', which is part of this source code package.
 
 using System.CommandLine;
-using System.CommandLine.Binding;
-using System.CommandLine.Builder;
-using System.CommandLine.Parsing;
+using System.CommandLine.Help;
 using System.Reflection;
 using Microsoft.Xna.Framework.Content.Pipeline;
 using Microsoft.Xna.Framework.Graphics;
@@ -19,91 +17,110 @@ namespace MonoGame.Framework.Content.Pipeline.Builder;
 /// </summary>
 public class ContentBuilderParams
 {
-    class RootOptions : BinderBase<ContentBuilderParams>
+    class RootOptions
     {
-        private readonly Func<BindingContext, ContentBuilderParams> _contentBuilderArgsFunc;
+        private readonly Func<ParseResult, ContentBuilderParams> _contentBuilderArgsFunc;
 
         public RootOptions(RootCommand rootCommand)
         {
             var defaultValues = new ContentBuilderParams();
 
-            var workingDirectoryOption = new Option<string>(
-                name: "--workingDir",
-                description: "The working directory of the content builder.",
-                getDefaultValue: () => defaultValues.WorkingDirectory);
-            rootCommand.AddGlobalOption(workingDirectoryOption);
-
-            var srcDirectoryOptions = new Option<string>(
-                name: "--src",
-                description: "The source asset directory.",
-                getDefaultValue: () => defaultValues.SourceDirectory);
-            srcDirectoryOptions.AddAlias("-s");
-            rootCommand.AddGlobalOption(srcDirectoryOptions);
-
-            var outputDirectoryOption = new Option<string>(
-                name: "--output",
-                description: "The output content directory.",
-                getDefaultValue: () => defaultValues.OutputDirectory);
-            outputDirectoryOption.AddAlias("-o");
-            rootCommand.AddGlobalOption(outputDirectoryOption);
-
-            var intermediateDirectoryOption = new Option<string>(
-                name: "--intermediate",
-                description: "The intermediate content directory.",
-                getDefaultValue: () => defaultValues.IntermediateDirectory);
-            intermediateDirectoryOption.AddAlias("-i");
-            rootCommand.AddGlobalOption(intermediateDirectoryOption);
-
-            var platformOption = new Option<TargetPlatform>(
-                name: "--platform",
-                description: "The content target platform.",
-                getDefaultValue: () => defaultValues.Platform);
-            platformOption.AddAlias("-p");
-            rootCommand.AddGlobalOption(platformOption);
-
-            var graphicsProfileOption = new Option<GraphicsProfile>(
-                name: "--graphics-profile",
-                description: "The content graphics profile.",
-                getDefaultValue: () => defaultValues.GraphicsProfile);
-            graphicsProfileOption.AddAlias("-g");
-            rootCommand.AddGlobalOption(graphicsProfileOption);
-
-            var compressContentOption = new Option<bool>(
-                name: "--compress",
-                description: "Compress the build content files.",
-                getDefaultValue: () => defaultValues.CompressContent);
-            rootCommand.AddGlobalOption(compressContentOption);
-
-            var logLevelOption = new Option<LogLevel>(
-                name: "--loglevel",
-                description: "The log level of messages that get outputed to the console.",
-                getDefaultValue: () => defaultValues.LogLevel);
-            logLevelOption.AddAlias("-l");
-            rootCommand.AddGlobalOption(logLevelOption);
-
-            _contentBuilderArgsFunc = (bindingContext) =>
+            var workingDirectoryOption = new Option<string>(name: "--workingDir")
             {
-                var workingDir = bindingContext.ParseResult.GetValueForOption(workingDirectoryOption) ?? defaultValues.WorkingDirectory;
+                Description = "The working directory of the content builder.",
+                DefaultValueFactory = _ => defaultValues.WorkingDirectory,
+                Recursive = true
+            };
+            rootCommand.Options.Add(workingDirectoryOption);
+
+            var srcDirectoryOptions = new Option<string>(name: "--src")
+            {
+                Aliases = { "-s" },
+                Description = "The source asset directory.",
+                DefaultValueFactory = _ => defaultValues.SourceDirectory,
+                Recursive = true
+            };
+            rootCommand.Options.Add(srcDirectoryOptions);
+
+            var outputDirectoryOption = new Option<string>(name: "--output")
+            {
+                Aliases = { "-o" },
+                Description = "The output content directory.",
+                DefaultValueFactory = _ => defaultValues.OutputDirectory,
+                Recursive = true
+            };
+            rootCommand.Options.Add(outputDirectoryOption);
+
+            var intermediateDirectoryOption = new Option<string>(name: "--intermediate")
+            {
+                Aliases = { "-i" },
+                Description = "The intermediate content directory.",
+                DefaultValueFactory = _ => defaultValues.IntermediateDirectory,
+                Recursive = true
+            };
+            rootCommand.Options.Add(intermediateDirectoryOption);
+
+            var platformOption = new Option<TargetPlatform>(name: "--platform")
+            {
+                Aliases = { "-p" },
+                Description = "The content target platform.",
+                DefaultValueFactory = _ => defaultValues.Platform,
+                Recursive = true
+            };
+            rootCommand.Options.Add(platformOption);
+
+            var graphicsProfileOption = new Option<GraphicsProfile>(name: "--graphics-profile")
+            {
+                Aliases = { "-g" },
+                Description = "The content graphics profile.",
+                DefaultValueFactory = _ => defaultValues.GraphicsProfile,
+                Recursive = true
+            };
+            rootCommand.Options.Add(graphicsProfileOption);
+
+            var compressContentOption = new Option<bool>(name: "--compress")
+            {
+                Description = "Compress the build content files.",
+                DefaultValueFactory = _ => defaultValues.CompressContent,
+                Recursive = true
+            };
+            rootCommand.Options.Add(compressContentOption);
+
+            var logLevelOption = new Option<LogLevel>(name: "--loglevel")
+            {
+                Aliases = { "-l" },
+                Description = "The log level of messages that get outputed to the console.",
+                DefaultValueFactory = _ => defaultValues.LogLevel,
+                Recursive = true
+            };
+            rootCommand.Options.Add(logLevelOption);
+
+            _contentBuilderArgsFunc = (parseResult) =>
+            {
+                var workingDir = parseResult.GetValue(workingDirectoryOption) ?? defaultValues.WorkingDirectory;
                 return new ContentBuilderParams
                 {
                     WorkingDirectory = workingDir,
-                    SourceDirectory = MakeRelative(workingDir, bindingContext.ParseResult.GetValueForOption(srcDirectoryOptions) ?? defaultValues.SourceDirectory),
-                    OutputDirectory = MakeRelative(workingDir, bindingContext.ParseResult.GetValueForOption(outputDirectoryOption) ?? defaultValues.OutputDirectory),
-                    IntermediateDirectory = MakeRelative(workingDir, bindingContext.ParseResult.GetValueForOption(intermediateDirectoryOption) ?? defaultValues.IntermediateDirectory),
-                    Platform = bindingContext.ParseResult.GetValueForOption(platformOption),
-                    GraphicsProfile = bindingContext.ParseResult.GetValueForOption(graphicsProfileOption),
-                    CompressContent = bindingContext.ParseResult.GetValueForOption(compressContentOption),
-                    LogLevel = bindingContext.ParseResult.GetValueForOption(logLevelOption)
+                    SourceDirectory = MakeRelative(workingDir, parseResult.GetValue(srcDirectoryOptions) ?? defaultValues.SourceDirectory),
+                    OutputDirectory = MakeRelative(workingDir, parseResult.GetValue(outputDirectoryOption) ?? defaultValues.OutputDirectory),
+                    IntermediateDirectory = MakeRelative(workingDir, parseResult.GetValue(intermediateDirectoryOption) ?? defaultValues.IntermediateDirectory),
+                    Platform = parseResult.GetValue(platformOption),
+                    GraphicsProfile = parseResult.GetValue(graphicsProfileOption),
+                    CompressContent = parseResult.GetValue(compressContentOption),
+                    LogLevel = parseResult.GetValue(logLevelOption)
                 };
             };
         }
 
-        protected override ContentBuilderParams GetBoundValue(BindingContext bindingContext) => _contentBuilderArgsFunc(bindingContext);
+        public ContentBuilderParams GetBoundValue(ParseResult parseResult) => _contentBuilderArgsFunc(parseResult);
     }
 
-    class ServerOptions : BinderBase<List<ContentServer>>
+    class ServerOptions
     {
-        private readonly Func<BindingContext, List<ContentServer>> _contentBuilderArgsFunc;
+        private static readonly MethodInfo _createOptionMethod =
+            typeof(ServerOptions).GetMethod(nameof(CreateOption), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        private readonly Func<ParseResult, List<ContentServer>> _contentBuilderArgsFunc;
 
         public ServerOptions(Command rootCommand)
         {
@@ -115,24 +132,25 @@ public class ContentBuilderParams
                 var contentServer = (ContentServer)Activator.CreateInstance(serverType)!;
                 foreach (var (attribute, propertyInfo) in ContentBuilderHelper.GetServerProperties(serverType))
                 {
-                    var optionType = typeof(Option<>).MakeGenericType(propertyInfo.PropertyType);
-                    var option = (Option)Activator.CreateInstance(optionType, new object[] {
-                        "--" + attribute.Name,
-                        attribute.Description
-                    })!;
-                    option.SetDefaultValueFactory(() => propertyInfo.GetValue(contentServer));
-                    rootCommand.AddGlobalOption(option);
+                    var option = (Option)_createOptionMethod
+                        .MakeGenericMethod(propertyInfo.PropertyType)
+                        .Invoke(null, [
+                            "--" + attribute.Name,
+                            attribute.Description,
+                            (Func<object?>)(() => propertyInfo.GetValue(contentServer))
+                        ])!;
+                    rootCommand.Options.Add(option);
 
                     options.Add((serverType, propertyInfo, option));
                 }
                 contentServers.Add(contentServer);
             }
 
-            _contentBuilderArgsFunc = (bindingContext) =>
+            _contentBuilderArgsFunc = (parseResult) =>
             {
                 foreach (var (type, propInfo, option) in options)
                 {
-                    var value = bindingContext.ParseResult.GetValueForOption(option);
+                    var value = parseResult.GetResult(option)?.GetValueOrDefault<object>();
                     if (value != null)
                     {
                         var server = contentServers.Find(s => s.GetType() == type);
@@ -144,7 +162,16 @@ public class ContentBuilderParams
             };
         }
 
-        protected override List<ContentServer> GetBoundValue(BindingContext bindingContext) => _contentBuilderArgsFunc(bindingContext);
+        // The option type is only known at runtime, so this gets invoked through reflection.
+        private static Option CreateOption<T>(string name, string description, Func<object?> getDefaultValue) =>
+            new Option<T>(name: name)
+            {
+                Description = description,
+                DefaultValueFactory = _ => (T)getDefaultValue()!,
+                Recursive = true
+            };
+
+        public List<ContentServer> GetBoundValue(ParseResult parseResult) => _contentBuilderArgsFunc(parseResult);
     }
 
     /// <summary>
@@ -249,49 +276,41 @@ public class ContentBuilderParams
         var rootOptions = new RootOptions(rootCommand);
 
         var buildCommand = new Command("build", "Build all the content.");
-        var rebuildOption = new Option<bool>(
-                name: "--rebuild",
-                description: "Should the builder rebuild all the assets and ignore the content cache.",
-                getDefaultValue: () => defaultValues.Rebuild);
-        buildCommand.AddOption(rebuildOption);
-        var skipCleanOption = new Option<bool>(
-                name: "--skip-clean",
-                description: "Should the builder skip cleaning up old content cache data after the build is finished.",
-                getDefaultValue: () => defaultValues.SkipClean);
-        buildCommand.AddOption(skipCleanOption);
-        buildCommand.SetHandler(
-            (contentBuilder, rebuildOption, skipCleanOption) =>
-            {
-                ret = contentBuilder;
-                ret.Mode = ContentBuilderMode.Builder;
-                ret.Rebuild = rebuildOption;
-                ret.SkipClean = skipCleanOption;
-            },
-            rootOptions,
-            rebuildOption,
-            skipCleanOption);
-        rootCommand.AddCommand(buildCommand);
+        var rebuildOption = new Option<bool>(name: "--rebuild")
+        {
+            Description = "Should the builder rebuild all the assets and ignore the content cache.",
+            DefaultValueFactory = _ => defaultValues.Rebuild
+        };
+        buildCommand.Options.Add(rebuildOption);
+        var skipCleanOption = new Option<bool>(name: "--skip-clean")
+        {
+            Description = "Should the builder skip cleaning up old content cache data after the build is finished.",
+            DefaultValueFactory = _ => defaultValues.SkipClean
+        };
+        buildCommand.Options.Add(skipCleanOption);
+        buildCommand.SetAction(parseResult =>
+        {
+            ret = rootOptions.GetBoundValue(parseResult);
+            ret.Mode = ContentBuilderMode.Builder;
+            ret.Rebuild = parseResult.GetValue(rebuildOption);
+            ret.SkipClean = parseResult.GetValue(skipCleanOption);
+        });
+        rootCommand.Subcommands.Add(buildCommand);
 
         var serverCommand = new Command("server", "Start a content server.");
         var sererOptions = new ServerOptions(serverCommand);
-        serverCommand.SetHandler(
-            (contentBuilder, sererOptions) =>
-            {
-                ret = contentBuilder;
-                ret.Mode = ContentBuilderMode.Server;
-                ret.Servers = sererOptions;
-            },
-            rootOptions,
-            sererOptions);
-        rootCommand.AddCommand(serverCommand);
+        serverCommand.SetAction(parseResult =>
+        {
+            ret = rootOptions.GetBoundValue(parseResult);
+            ret.Mode = ContentBuilderMode.Server;
+            ret.Servers = sererOptions.GetBoundValue(parseResult);
+        });
+        rootCommand.Subcommands.Add(serverCommand);
 
-        bool helpShown = false;
-        var parser = new CommandLineBuilder(rootCommand)
-            .UseDefaults()
-            .UseHelp(ctx => helpShown = true)
-            .Build();
-        parser.Invoke(args);
+        var parseResult = rootCommand.Parse(args ?? []);
+        parseResult.Invoke();
 
+        bool helpShown = parseResult.Action is HelpAction;
         if (helpShown)
         {
             ret.Mode = ContentBuilderMode.None;
