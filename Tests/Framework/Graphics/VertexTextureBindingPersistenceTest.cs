@@ -129,7 +129,7 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-#if DESKTOPGL
+#if DESKTOPGL || DESKTOPGL4
         [Ignore("Vertex Textures are not implemented for OpenGL")]
 #endif
         public void VertexTextureSurvivesFrameBoundaries_BackBuffer()
@@ -149,7 +149,7 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-#if DESKTOPGL
+#if DESKTOPGL || DESKTOPGL4
         [Ignore("Vertex Textures are not implemented for OpenGL")]
 #endif
         public void VertexTextureSurvivesFrameBoundaries_RenderTarget()
@@ -167,7 +167,7 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-#if DESKTOPGL
+#if DESKTOPGL || DESKTOPGL4
         [Ignore("Vertex Textures are not implemented for OpenGL")]
 #endif
         public void VertexTextureSurvivesRenderTargetAndSpriteBatchHistory()
@@ -192,7 +192,7 @@ namespace MonoGame.Tests.Graphics
         }
 
         [Test]
-#if DESKTOPGL
+#if DESKTOPGL || DESKTOPGL4
         [Ignore("Vertex Textures are not implemented for OpenGL")]
 #endif
         public void VertexTextureWorksWhenRebindingEveryFrame()
