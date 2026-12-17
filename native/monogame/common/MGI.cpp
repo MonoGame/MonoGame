@@ -107,7 +107,7 @@ void MGI_WriteJpg(mgbyte* data, mgint dataBytes, mgint width, mgint height, mgin
 	stbi_write_jpg_to_func(mem_image_write, &image, width, height, 4, data, quality);
 
 	jpg = (mgbyte*)realloc(image.data, image.pos);
-	jpgBytes = image.pos;
+	jpgBytes = (mgint)image.pos;
 }
 
 void MGI_WritePng(mgbyte* data, mgint dataBytes, mgint width, mgint height, mgbyte*& png, mgint& pngBytes)
@@ -119,5 +119,5 @@ void MGI_WritePng(mgbyte* data, mgint dataBytes, mgint width, mgint height, mgby
 	stbi_write_png_to_func(mem_image_write, &image, width, height, 4, data, width * 4);
 
 	png = (mgbyte*)realloc(image.data, image.pos);
-	pngBytes = image.pos;
+	pngBytes = (mgint)image.pos;
 }

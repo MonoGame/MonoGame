@@ -27,7 +27,9 @@
 #endif
 
 #ifdef DEBUG
+#ifndef VK_EXT_debug_utils
 #define VK_EXT_debug_utils
+#endif
 #ifdef __APPLE__
 #define MVK_CONFIG_DEBUG
 #endif
@@ -920,9 +922,9 @@ MGG_GraphicsSystem* MGG_GraphicsSystem_Create()
 
 	VkInstanceCreateInfo instance_create_info = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
 	instance_create_info.pApplicationInfo = &app_info;
-	instance_create_info.enabledExtensionCount = instanceExtensions.size();
+	instance_create_info.enabledExtensionCount = (uint32_t)instanceExtensions.size();
 	instance_create_info.ppEnabledExtensionNames = instanceExtensions.data();
-	instance_create_info.enabledLayerCount = enabledLayers.size();
+	instance_create_info.enabledLayerCount = (uint32_t)enabledLayers.size();
 	instance_create_info.ppEnabledLayerNames = enabledLayers.data();
 	instance_create_info.pNext = nullptr;
 
@@ -1078,7 +1080,7 @@ void MGG_GraphicsAdapter_GetInfo(MGG_GraphicsAdapter* adapter, MGG_GraphicsAdapt
 			info.CurrentDisplayMode.format = MGSurfaceFormat::Color;
 		}
 	}
-	info.DisplayModeCount = adapter->modes.size();
+	info.DisplayModeCount = (mgint)adapter->modes.size();
 	info.DisplayModes = adapter->modes.data();
 }
 
@@ -1224,8 +1226,7 @@ static void MGVK_BufferCreate(MGG_GraphicsDevice* device, int sizeInBytes, VkBuf
 }
 
 static VkBufferUsageFlags ToUsage(MGBufferType type)
-{
-	VkBufferUsageFlags usage;
+{ 
 	switch (type)
 	{
 	case MGBufferType::Index:
@@ -1321,7 +1322,7 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
 	{
 		vkGetPhysicalDeviceQueueFamilyProperties(device->physicalDevice, &queueFamilyCount, queueFamilyProps);
 
-		for (int i = 0; i < queueFamilyCount; i++)
+		for (uint32_t i = 0; i < queueFamilyCount; i++)
 		{
 			if ((queueFamilyProps[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0)
 			{
@@ -1450,7 +1451,7 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
 		deviceCreateInfo.pNext = &deviceFeatures2;
 	}
 
-	deviceCreateInfo.enabledExtensionCount = extensions.size();
+	deviceCreateInfo.enabledExtensionCount = (uint32_t)extensions.size();
 	deviceCreateInfo.ppEnabledExtensionNames = extensions.data();
 
 	auto res = vkCreateDevice(device->physicalDevice, &deviceCreateInfo, NULL, &device->device);
@@ -1692,7 +1693,7 @@ void MGG_GraphicsDevice_Destroy(MGG_GraphicsDevice* device)
 	for (int i=0; i < 3; i++)
 		MGG_Texture_Destroy(device, device->nullTexture[i]);
 
-	for (size_t i = 0; i < device->swapchainCount; i++)
+	for (FrameCounter i = 0; i < device->swapchainCount; i++)
 		MGVK_DestroyFrameResources(device, i, true);
 
 	if (device->surface != nullptr)
@@ -1982,7 +1983,7 @@ void MGVK_RecreateSwapChain(
 		// Free any existing swapchain frame info and recreate it.
 		if (device->swapchains.size() > 0)
 		{
-			for (size_t i = 0; i < device->swapchainCount; i++)
+			for (FrameCounter i = 0; i < device->swapchainCount; i++)
 			{
 				// TODO: Should we wait for fences here or is vkDeviceWaitIdle enough?
 
@@ -2023,7 +2024,7 @@ void MGVK_RecreateSwapChain(
 		device->frames.resize(swapchainCount);
 		device->swapchains.resize(swapchainCount);
 
-		for (int i = 0; i < device->swapchainCount; i++)
+		for (FrameCounter i = 0; i < device->swapchainCount; i++)
 		{
 			auto& frame = device->frames[i];
 
@@ -2120,7 +2121,7 @@ void MGVK_RecreateSwapChain(
 	}
 
 
-	for (int i = 0; i < device->swapchainCount; i++)
+	for (FrameCounter i = 0; i < device->swapchainCount; i++)
 	{
 		auto& frame = device->frames[i];
 		frame.image_index = -1;
@@ -2878,10 +2879,10 @@ void MGG_GraphicsDevice_SetViewport(MGG_GraphicsDevice* device, mgint x, mgint y
 	assert(device != nullptr);
 
 	VkViewport& viewport = device->viewport;
-	viewport.x = x;
-	viewport.y = y;
-	viewport.width = width;
-	viewport.height = height;
+	viewport.x = (float)x;
+	viewport.y = (float)y;
+	viewport.width = (float)width;
+	viewport.height = (float)height;
 	viewport.minDepth = minDepth;
 	viewport.maxDepth = maxDepth;
 
@@ -3019,7 +3020,7 @@ void MGG_GraphicsDevice_SetVertexBuffer(MGG_GraphicsDevice* device, mgint slot, 
 
 	device->vertexBuffers[slot] = buffer;
 	device->vertexOffsets[slot] = vertexOffset;
-	device->vertexBuffersDirty |= 1 << slot;
+	device->vertexBuffersDirty |= 1ull << slot;
 }
 
 void MGG_GraphicsDevice_SetShader(MGG_GraphicsDevice* device, MGShaderStage stage, MGG_Shader* shader)
@@ -3617,12 +3618,12 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 		else
 		{
 			tex->frame = currentFrame;
-			hash = MG_ComputeHash(tex->id, hash);
+			hash = MG_ComputeHash((mguint)tex->id, hash);
 		}
 
 		auto sampler = device->samplers[(mgint)shader->stage][i];
 		if (sampler)
-			hash = MG_ComputeHash(sampler->id, hash);
+			hash = MG_ComputeHash((mguint)sampler->id, hash);
 
 		// Early out if there are no more used slots.
 		dirty &= ~mask;
@@ -3699,7 +3700,7 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 			}
 		}
 
-		vkUpdateDescriptorSets(device->device, shader->bindings.size(), shader->writes, 0, nullptr);
+		vkUpdateDescriptorSets(device->device, (uint32_t)shader->bindings.size(), shader->writes, 0, nullptr);
 	}
 
 	// Update the uniform data into the buffer.
@@ -3714,7 +3715,7 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 
 				*dynamicOffset = offset;
 
-				if ((offset + src->dataSize) < buffer->dataSize)
+				if (((int)offset + src->dataSize) < buffer->dataSize)
 					MGVK_BufferCopyAndFlush(device, buffer, offset, src->push, src->dataSize);
 				else
 				{
@@ -3833,9 +3834,9 @@ static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
 	VkPipelineVertexInputStateCreateInfo vertexInputInfo;
 	memset(&vertexInputInfo, 0, sizeof(vertexInputInfo));
 	vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-	vertexInputInfo.vertexBindingDescriptionCount = pstate.layout->bindings.size();
+	vertexInputInfo.vertexBindingDescriptionCount = (uint32_t)pstate.layout->bindings.size();
 	vertexInputInfo.pVertexBindingDescriptions = pstate.layout->bindings.data();
-	vertexInputInfo.vertexAttributeDescriptionCount = pstate.layout->attributes.size();
+	vertexInputInfo.vertexAttributeDescriptionCount = (uint32_t)pstate.layout->attributes.size();
 	vertexInputInfo.pVertexAttributeDescriptions = pstate.layout->attributes.data();
 	pipelineInfo.pVertexInputState = &vertexInputInfo;
 
@@ -4890,12 +4891,12 @@ MGG_SamplerState* MGG_SamplerState_Create(MGG_GraphicsDevice* device, MGG_Sample
 	samplerInfo.addressModeW = ToVkSamplerAddressMode(info->AddressW);
 	samplerInfo.anisotropyEnable =	info->Filter == MGTextureFilter::Anisotropic &&
 									device->deviceFeatures.samplerAnisotropy == VK_TRUE;
-	samplerInfo.maxAnisotropy = info->MaximumAnisotropy;
+	samplerInfo.maxAnisotropy = (float)info->MaximumAnisotropy;
 	samplerInfo.unnormalizedCoordinates = VK_FALSE;
 	samplerInfo.compareEnable = isComparison ? VK_TRUE : VK_FALSE;
 	samplerInfo.compareOp = isComparison ? ToVkCompareOp(info->ComparisonFunction) : VK_COMPARE_OP_NEVER;
 	samplerInfo.mipLodBias = info->MipMapLevelOfDetailBias;
-	samplerInfo.minLod = info->MaxMipLevel;
+	samplerInfo.minLod = (float)info->MaxMipLevel;
 	samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
 
 	VkSamplerCustomBorderColorCreateInfoEXT bcolor = {};
@@ -5238,7 +5239,7 @@ void MGG_Buffer_SetData(MGG_GraphicsDevice* device, MGG_Buffer*& buffer, mgint o
 				if (device->vertexBuffers[i] == last)
 				{
 					device->vertexBuffers[i] = buffer;
-					device->vertexBuffersDirty |= 1 << i;
+					device->vertexBuffersDirty |= 1ull << i;
 				}
 			}
 			break;
@@ -5613,8 +5614,8 @@ static void MGVK_ClampAndValidateTextureRegion(
 		}
 	}
 
-	assert(level >= 0 && level < texture->info.mipLevels);
-	assert(slice >= 0 && slice < texture->info.arrayLayers);
+	assert(level >= 0 && level < (mgint)texture->info.mipLevels);
+	assert(slice >= 0 && slice < (mgint)texture->info.arrayLayers);
 }
 
 void MGG_Texture_SetData(MGG_GraphicsDevice* device, MGG_Texture* texture, mgint level, mgint slice, mgint x, mgint y, mgint z, mgint width, mgint height, mgint depth, mgbyte* data, mgint dataBytes)
@@ -5851,7 +5852,7 @@ MGG_Shader* MGG_Shader_Create(MGG_GraphicsDevice* device, MGShaderStage stage, m
 	VkDescriptorSetLayoutCreateInfo layoutInfo;
 	memset(&layoutInfo, 0, sizeof(layoutInfo));
 	layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-	layoutInfo.bindingCount = layoutBindings.size();
+	layoutInfo.bindingCount = (uint32_t)layoutBindings.size();
 	layoutInfo.pBindings = layoutBindings.data();
 	layoutInfo.flags = 0;
 
@@ -5874,7 +5875,7 @@ MGG_Shader* MGG_Shader_Create(MGG_GraphicsDevice* device, MGShaderStage stage, m
 		shader->poolInfo->sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 		shader->poolInfo->flags = 0;
 		shader->poolInfo->maxSets = DefaultPoolSize;
-		shader->poolInfo->poolSizeCount = layoutBindings.size();
+		shader->poolInfo->poolSizeCount = (uint32_t)layoutBindings.size();
 		shader->poolInfo->pPoolSizes = pool_sizes;
 
 		res = vkCreateDescriptorPool(device->device, shader->poolInfo, nullptr, &shader->pool);
