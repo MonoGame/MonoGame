@@ -5,6 +5,7 @@
 using System;
 using System.IO;
 using System.Diagnostics;
+using System.Text;
 using MonoGame.OpenGL;
 
 namespace Microsoft.Xna.Framework.Graphics
@@ -78,7 +79,12 @@ namespace Microsoft.Xna.Framework.Graphics
             //
             _shaderHandle = GL.CreateShader(Stage == ShaderStage.Vertex ? ShaderType.VertexShader : ShaderType.FragmentShader);
             GraphicsExtensions.CheckGLError();
-            GL.ShaderSource(_shaderHandle, _glslCode);
+
+            var glslCode = _glslCode;
+            if (GL.BoundApi == GL.RenderApi.ES && GraphicsDevice.glMajorVersion >= 3)
+                glslCode = UpgradeEs2ShaderSourceToEs3(glslCode, Stage);
+
+            GL.ShaderSource(_shaderHandle, glslCode);
             GraphicsExtensions.CheckGLError();
             GL.CompileShader(_shaderHandle);
             GraphicsExtensions.CheckGLError();
@@ -92,10 +98,73 @@ namespace Microsoft.Xna.Framework.Graphics
                 GraphicsDevice.DisposeShader(_shaderHandle);
                 _shaderHandle = -1;
 
-                throw new ShaderCompilerException(SourceFile, Entrypoint, Stage, errorLog, _glslCode);
+                throw new ShaderCompilerException(SourceFile, Entrypoint, Stage, errorLog, glslCode);
             }
 
             return _shaderHandle;
+        }
+
+        private static string UpgradeEs2ShaderSourceToEs3(string glslCode, ShaderStage stage)
+        {
+            // Let's hack the emitted code to be ES 3.x syntax, see what happens.
+            var upgraded = new StringBuilder(glslCode, glslCode.Length + 256);
+
+            if (!glslCode.Contains("#version"))
+                upgraded.Insert(0, "#version 300 es\n");
+
+            upgraded = upgraded
+                .Replace("texture2D(", "texture(")
+                .Replace("textureCube(", "texture(")
+                .Replace("texture3D(", "texture(");
+
+            if (stage == ShaderStage.Vertex)
+            {
+                upgraded = upgraded
+                    .Replace("attribute ", "in ")
+                    .Replace("varying ", "out ");
+
+                return upgraded.ToString();
+            }
+
+            upgraded.Replace("varying ", "in ");
+
+            bool needsDecl = false;
+
+            if (glslCode.Contains("gl_FragColor"))
+            {
+                upgraded.Replace("gl_FragColor", "_mgColor0");
+
+                needsDecl = !glslCode.Contains("layout(location = 0) out vec4 _mgColor0;");
+            }
+
+            var replacement = new StringBuilder();
+            for (var i = 0; i < 8; i++)
+            {
+                var legacyDefine = $"#define ps_oC{i} gl_FragData[{i}]";
+                if (!glslCode.Contains(legacyDefine))
+                    continue;
+
+                replacement.Clear();
+                replacement.AppendLine($"layout(location = {i}) out vec4 _mgColor{i};");
+                replacement.Append($"#define ps_oC{i} _mgColor{i}");
+
+                upgraded.Replace(legacyDefine, replacement.ToString());
+            }
+
+            var upgradedResult = upgraded.ToString();
+
+            if (needsDecl)
+            {
+                var marker = "#endif\n";
+                var decl = "layout(location = 0) out vec4 _mgColor0;\n";
+                var markerIndex = upgradedResult.IndexOf(marker, StringComparison.Ordinal);
+                if (markerIndex >= 0)
+                    upgradedResult = upgradedResult.Insert(markerIndex + marker.Length, decl);
+                else
+                    upgradedResult = decl + upgradedResult;
+            }
+
+            return upgradedResult;
         }
 
         internal void GetVertexAttributeLocations(int program)
