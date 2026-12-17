@@ -7,7 +7,7 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     /// <summary>
     /// Accesses a statically typed ContentImporter instance from generic code using dynamic typing.
     /// </summary>
-    public interface IContentImporter
+    public interface IContentImporter : IConcurrentJob
     {
         /// <summary>
         /// Imports an asset from the specified file.

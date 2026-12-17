@@ -13,6 +13,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     public class EffectImporter : ContentImporter<EffectContent>
     {
         /// <summary>
+        /// Initializes a new instance of <see cref="EffectImporter"/>.
+        /// </summary>
+        public EffectImporter()
+        {
+            if (GetType() == typeof(EffectImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
+        /// <summary>
         /// Called by the XNA Framework when importing an .fx file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.
         /// </summary>
         /// <param name="filename">Name of a game asset file.</param>

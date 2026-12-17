@@ -13,6 +13,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     [ContentProcessor(DisplayName = "Sprite Font Description - MonoGame")]
     public class FontDescriptionProcessor : ContentProcessor<FontDescription, SpriteFontContent>
     {
+        /// <summary>
+        /// Initializes a new instance of <see cref="FontDescriptionProcessor"/>.
+        /// </summary>
+        public FontDescriptionProcessor()
+        {
+            if (GetType() == typeof(FontDescriptionProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
         [DefaultValue(true)] public virtual bool PremultiplyAlpha { get; set; } = true;
 
         [DefaultValue(typeof(TextureProcessorOutputFormat), "Compressed")]
