@@ -156,7 +156,7 @@ namespace Microsoft.Xna.Framework.Content
                     string originalReaderTypeString = reader.ReadString();
 
                     Func<ContentTypeReader> readerFunc;
-                    if (typeCreators.TryGetValue(originalReaderTypeString, out readerFunc))
+                    if (typeCreators.TryGetValue(PrepareType(originalReaderTypeString), out readerFunc))
                     {
                         contentReaders[i] = readerFunc();
                         needsInitialize[i] = true;
@@ -291,8 +291,9 @@ namespace Microsoft.Xna.Framework.Content
         /// <exception cref="ArgumentNullException">If the <paramref name="typeString"/> parameter is null or an empty string.</exception>
         public static void AddTypeCreator(string typeString, Func<ContentTypeReader> createFunction)
         {
-            if (!typeCreators.ContainsKey(typeString))
-                typeCreators.Add(typeString, createFunction);
+            var preparedType = PrepareType(typeString);
+            if (!typeCreators.ContainsKey(preparedType))
+                typeCreators.Add(preparedType, createFunction);
         }
 
         /// <summary>
