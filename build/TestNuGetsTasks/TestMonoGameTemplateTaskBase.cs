@@ -8,7 +8,7 @@ public abstract class TestMonoGameTemplateTaskBase : FrostingTask<BuildContext>
 {
     // Pre-compiled regex pattern with named groups for better performance
     private static readonly Regex PackageReferenceRegex = new(
-        @"(?<partA><PackageReference\s+?Include=""(?<packageName>MonoGame\.[^""]+?)""\s+?Version="")(?<version>[^""]+?)(?<partB>"".*?>)",
+        @"(?<partA><PackageReference\s+?Include=""(?<packageName>MonoGame\.(?!Library\.|Tool\.)[^""]+?)""\s+?Version="")(?<version>[^""]+?)(?<partB>"".*?>)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase
     );
     // Static collection to track test results across all tasks
