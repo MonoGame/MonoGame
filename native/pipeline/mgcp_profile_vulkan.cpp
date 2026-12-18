@@ -130,14 +130,14 @@ public:
 		if (iequals(profileOrPlatform, "Vulkan"))
 			return true;
 
-		if (iequals(profileOrPlatform, "WindowsVK"))
+		if (iequals(profileOrPlatform, "DesktopVK"))
 			return true;
 
 		return false;
 	}
 
 	const char* Defines() const { return "SM6\0VULKAN\0\0"; }
-	uint8_t GetProfileId() const { return 2; }
+	uint8_t GetProfileId() const { return 80; }
 	int SlangCompileTarget() const { return SLANG_HLSL; }
 	const char* SlangTargetProfile() const { return "sm_6_0"; }
 
@@ -230,8 +230,14 @@ bool VulkanShaderProfile::Compile(
 
 	std::vector<LPCWSTR> arguments;
 	arguments.push_back(name.c_str());
-	arguments.push_back(L"-E"); arguments.push_back(entry.c_str());
 	arguments.push_back(L"-T"); arguments.push_back(profile.c_str());
+
+	// The MG runtime expects the entry point for Vulkan
+	// shaders to be called "main".  We use a macro to rename
+	// it here which should work in all cases.
+	std::wstring entry_rename = entry + L"=main";
+	arguments.push_back(L"-D"); arguments.push_back(entry_rename.c_str());
+	arguments.push_back(L"-E"); arguments.push_back(L"main");
 
 	// We're building for SPIRV
 	arguments.push_back(L"-spirv");
@@ -348,7 +354,7 @@ bool VulkanShaderProfile::Compile(
 	uint32_t uniformSlots = 0;
 	uint32_t textureSlots = 0;
 	uint32_t samplerSlots = 0;
-	uint16_t textureTypes[16] = { 0 };
+	uint32_t textureTypes[16] = { 0 };
 	std::vector<VkDescriptorSetLayoutBinding> sbindings;
 	{
 		class Module : public SpvReflectShaderModule
@@ -528,7 +534,10 @@ bool VulkanShaderProfile::Compile(
 				const SpvReflectBlockVariable* var = members + m;
 
 				if (var->type_description->type_name &&
-					strstr(var->type_description->type_name, "SLANG_ParameterGroup_") == var->type_description->type_name)
+					(
+						strstr(var->type_description->type_name, "SLANG_ParameterGroup_") == var->type_description->type_name ||
+						strcmp(var->type_description->type_name, "GlobalParams_0") == 0)
+					)
 				{
 					if (strcmp(var->type_description->struct_member_name, binding->name) == 0)
 					{
@@ -542,6 +551,7 @@ bool VulkanShaderProfile::Compile(
 				EffectParameter param;
 
 				param.name = DeslangIdentifier(var->name);
+				param.class_ = EffectParameterClass::Scalar;
 				param.offset = var->offset;
 				param.rows = 1;
 				param.columns = 1;
@@ -595,7 +605,7 @@ bool VulkanShaderProfile::Compile(
 					for (int a=0; a < var->array.dims[0]; a++)
 						param.elements.push_back(mparam);
 				}
-
+				
 				/*
 				//case D3D_SVC_OBJECT
 					//param.class_ = EffectParameterClass::Object;
