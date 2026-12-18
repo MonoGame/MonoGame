@@ -31,3 +31,9 @@
 [submodule "native/monogame/external/faudio"]
 	path = native/monogame/external/faudio
 	url = https://github.com/FNA-XNA/FAudio.git
+[submodule "external/SPIRV-Reflect"]
+	path = external/SPIRV-Reflect
+	url = git@github.com:KhronosGroup/SPIRV-Reflect.git
+[submodule "external/simplecpp"]
+	path = external/simplecpp
+	url = git@github.com:cppcheck-opensource/simplecpp.git

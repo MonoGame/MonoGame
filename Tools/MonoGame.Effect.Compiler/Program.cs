@@ -79,7 +79,8 @@ public static class Program
         // NOTE: This is the new shader compiler path that uses the
         // native mgpipeline which will eventually replace the old shader
         // compiler on all platforms.
-        if (options.Profile == ShaderProfile.DirectX_12)
+        if (options.Profile == ShaderProfile.DirectX_12 ||
+            options.Profile == ShaderProfile.Vulkan)
         {
             // Call the native pipeline to compile the full effect.
             var effect_options = new MGCP_EffectOptions();

@@ -32,13 +32,24 @@ function pipeline_native()
     kind "SharedLib"
     language "C++"
 
-    defines {"DLL_EXPORT", "STB_IMAGE_IMPLEMENTATION", "STB_IMAGE_WRITE_IMPLEMENTATION",
-             "STB_IMAGE_RESIZE_IMPLEMENTATION"}
+    defines {   "DLL_EXPORT",
+                "STB_IMAGE_IMPLEMENTATION",
+                "STB_IMAGE_WRITE_IMPLEMENTATION",
+                "STB_IMAGE_RESIZE_IMPLEMENTATION",
+                "SLANG_STATIC" }
 
     filter "system:windows"
+    staticruntime "On"
+    runtime "Release"
     defines {"STBI_WINDOWS_UTF8", "STBIW_WINDOWS_UTF8"}
     links {
-        "../../external/slang/lib/slang.lib",
+        "../../external/slang/lib/win-x64/slang-compiler.lib",
+        "../../external/slang/lib/win-x64/compiler-core.lib",
+        "../../external/slang/lib/win-x64/core.lib",
+        "../../external/slang/lib/win-x64/miniz.lib",
+        "../../external/slang/lib/win-x64/lz4.lib",
+        "../../external/slang/lib/win-x64/cmark-gfm.lib",
+        
         "../../external/dxc/lib/x64/dxcompiler.lib",
         "../../external/dxc/lib/x64/dxil.lib",
     }
@@ -51,14 +62,19 @@ function pipeline_native()
     targetname "mgpipeline"
     cppdialect "C++17"
 
-    files {"include/**.h", "*.cpp", "*.h", "../monogame/common/mg_hash.cpp"}
+    files {"include/**.h", "*.cpp", "*.h", "../monogame/common/mg_hash.cpp", "../../external/SPIRV-Reflect/spirv_reflect.c"}
     includedirs {
         "include",
         "../monogame/include",
         "../../external/stb",
         "../../external/slang/include",
         "../../external/simplecpp",
-        "../../external/dxc/inc"
+        "../../external/dxc/inc",
+	"../../external/SPIRV-Reflect",
+        "../monogame/external/vulkan-headers/include"
+    }
+    vpaths {
+        ["external/*"] = { "../../external/**" }
     }
 end
 
@@ -76,9 +92,6 @@ symbols "On"
 filter "configurations:Release"
 defines {"NDEBUG"}
 optimize "On"
-
-filter {"system:windows", "configurations:Release"}
-buildoptions {"/MT"}
 
 filter "system:macosx"
 buildoptions {"-arch x86_64", "-arch arm64"}

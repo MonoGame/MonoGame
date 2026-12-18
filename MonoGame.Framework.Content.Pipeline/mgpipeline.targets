@@ -6,6 +6,12 @@
 
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
+	<PropertyGroup>
+		<DependencyVersionSlang>v2026.24.2</DependencyVersionSlang>
+		<ExternalPathSlang>$(MSBuildThisFileDirectory)..\external\slang</ExternalPathSlang>
+		<DependencyUrlSlang>https://github.com/MonoGame/MonoGame.Library.Slang/releases/download/$(DependencyVersionSlang)/slang-static-all.zip</DependencyUrlSlang>
+	</PropertyGroup>
+		
 	<ItemGroup>
 		<!-- Windows x64 -->
 		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll')" Visible="false">
@@ -37,8 +43,32 @@
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
 	</ItemGroup>
+
+	<Target Name="MGResolveDependencySlang" Condition="!Exists('$(ExternalPathSlang)\$(DependencyVersionSlang)')">
+		<Message Importance="high" Text="Downloading Slang dependency..." />
+		
+		<RemoveDir Directories="$(ExternalPathSlang)" />
+		<MakeDir Directories="$(ExternalPathSlang)" />
+		
+		<DownloadFile SourceUrl="$(DependencyUrlSlang)"
+			   DestinationFolder="$(ExternalPathSlang)"
+			   DestinationFileName="$(DependencyVersionSlang).zip"
+			   Retries="3"
+			   RetryDelayMilliseconds="1000" />
+
+		<Unzip	SourceFiles="$(ExternalPathSlang)\$(DependencyVersionSlang).zip"
+				DestinationFolder="$(ExternalPathSlang)"
+				OverwriteReadOnlyFiles="true" />
+		
+		<Delete Files="$(ExternalPathSlang)\$(DependencyVersionSlang).zip" />
+		
+		<Touch Files="$(ExternalPathSlang)\$(DependencyVersionSlang)" AlwaysCreate="true" />		
+	</Target>
 	
-	<Target Name="BuildMGCPW" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'" BeforeTargets="CollectPackageReferences">
+	<Target Name="BuildMGCPW"
+			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'"
+			DependsOnTargets="MGResolveDependencySlang"
+			BeforeTargets="CollectPackageReferences">
 		<Exec Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true">
 			<Output TaskParameter="ConsoleOutput" PropertyName="MGMSBuild" />
 		</Exec>
@@ -50,7 +80,10 @@
 		<Exec Command="&quot;$(MGMSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=ARM64" WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" Condition="'$(BuildingInsideVisualStudio)' != 'true'" />
 	</Target>
 
-	<Target Name="BuildMGCPU" Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT'" BeforeTargets="CollectPackageReferences">
+	<Target Name="BuildMGCPU"
+			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT'"
+			DependsOnTargets="MGResolveDependencySlang"
+			BeforeTargets="CollectPackageReferences">
 		<PropertyGroup>
 			<!-- Linux/macOS: build for the host architecture (no cross-compilation) -->
 			<NativeArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</NativeArch>

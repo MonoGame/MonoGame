@@ -30,6 +30,9 @@ public:
 
 	void write(const char* data, size_t len)
 	{
+		if (len == 0)
+			return;
+
 		size_t index = buffer.size();
 		buffer.resize(index + len);
 		memcpy(buffer.data() + index, data, len);
@@ -37,6 +40,9 @@ public:
 
 	void write(const uint8_t* data, size_t len)
 	{
+		if (len == 0)
+			return;
+
 		size_t index = buffer.size();
 		buffer.resize(index + len);
 		memcpy(buffer.data() + index, data, len);

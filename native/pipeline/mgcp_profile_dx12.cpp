@@ -113,6 +113,10 @@ class DirectX12ShaderProfile : public ShaderProfile
 {
 protected:
 	bool _initialized = false;
+
+	// TODO: These should be thread static
+	// so the same thread/worker can reuse them
+	// enabling a multithreaded shader compiler/pipeline.
 	DxcPtr<IDxcUtils> _utils;
 	DxcPtr<IDxcCompiler3> _compiler;
 	DxcPtr<IDxcContainerBuilder> _builder;

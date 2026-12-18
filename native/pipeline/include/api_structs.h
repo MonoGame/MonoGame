@@ -13,7 +13,7 @@ struct MGCP_EffectOptions
 {
     void* EffectFilePath;
     void* Defines;
-    void* Profile;
+    void* ProfileOrPlatform;
     mgbool Debug;
     void* DebugSymbolPath;
 };

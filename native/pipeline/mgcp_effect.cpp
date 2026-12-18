@@ -27,7 +27,6 @@
 #include <simplecpp.h>
 #include <simplecpp.cpp>
 
-
 // TODO: How do we share this code between the runtime and pipeline?
 mguint MG_ComputeHash(const mgbyte* value, mgint length);
 
@@ -1028,7 +1027,7 @@ bool EffectCompilerState::GenerateBytecode()
 
 bool EffectCompilerState::Initialize(const MGCP_EffectOptions& options)
 {
-	const char* profile_name = (const char*)options.Profile;
+	const char* profile_name = (const char*)options.ProfileOrPlatform;
 
 	ShaderProfile* profile = ShaderProfileManager::Get(profile_name);
 	if (!profile)
