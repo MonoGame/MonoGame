@@ -79,6 +79,8 @@ public:
 	std::vector<ConstantBuffer> cbuffers;
 	std::vector<EffectParameter> parameters;
 
+	std::map<std::string, std::vector<uint8_t>> default_values;
+
 	std::vector<uint8_t> bytecode;
 	std::string source;
 
@@ -635,11 +637,32 @@ bool EffectCompilerState::DeSlangShader(
 		for (int i = 0; i < pcount; ++i)
 		{
 			slang::VariableLayoutReflection* variable = layout->getParameterByIndex(i);
-			slang::TypeLayoutReflection* typeLayout = variable->getTypeLayout();
 
+			slang::TypeLayoutReflection* typeLayout = variable->getTypeLayout();
 			slang::TypeLayoutReflection* container_layout = typeLayout->getElementTypeLayout();
+
 			if (!container_layout)
+			{
+				slang::VariableReflection* reflect = variable->getVariable();
+				Slang::ComPtr<ISlangBlob> dblob;
+				reflect->getDefaultValueBlob(dblob.writeRef());
+
+				if (dblob)
+				{
+					size_t blobSize = dblob->getBufferSize();
+					uint8_t* defaultData = (uint8_t*)dblob->getBufferPointer();
+
+					if (defaultData != nullptr && blobSize > 0)
+					{
+						auto& dvalue = default_values[variable->getName()];
+						dvalue.resize(blobSize);
+						memcpy(dvalue.data(), defaultData, blobSize);												
+					}
+				}
+
 				continue;
+			}
+
 
 			uint32_t fcount = container_layout->getFieldCount();
 			for (int f = 0; f < fcount; ++f)
@@ -648,12 +671,9 @@ bool EffectCompilerState::DeSlangShader(
 
 				slang::VariableReflection* reflect = field->getVariable();
 						
-				const char* varName = field->getName();
-			
+		
 				Slang::ComPtr<ISlangBlob> dblob;
 				reflect->getDefaultValueBlob(dblob.writeRef());
-
-				// 3. Query the default value blob
 				if (dblob)
 				{
 					size_t blobSize = dblob->getBufferSize();
@@ -661,9 +681,9 @@ bool EffectCompilerState::DeSlangShader(
 
 					if (defaultData != nullptr && blobSize > 0)
 					{
-						// Success! You have the raw bytes of the default value.
-						// You can copy these bytes directly into your host uniform buffer backup memory.
-						printf("Variable '%s' has a default value of size %zu bytes\n", varName, blobSize);
+						auto& dvalue = default_values[field->getName()];
+						dvalue.resize(blobSize);
+						memcpy(dvalue.data(), defaultData, blobSize);
 					}
 				}
 			}
@@ -747,7 +767,10 @@ bool EffectCompilerState::Compile(const std::string& filename)
 
 				if (add)
 				{
-					//s.parameters.push_back(p);
+					auto found = default_values.find(p.name);
+					if (found != default_values.end())
+						p.data = found->second;
+
 					parameters.push_back(p);
 				}
 			}
@@ -768,6 +791,10 @@ bool EffectCompilerState::Compile(const std::string& filename)
 
 			if (add)
 			{
+				auto found = default_values.find(p.name);
+				if (found != default_values.end())
+					p.data = found->second;
+
 				parameters.push_back(p);
 			}
 		}
