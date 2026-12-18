@@ -34,6 +34,3 @@
 [submodule "external/SPIRV-Reflect"]
 	path = external/SPIRV-Reflect
 	url = git@github.com:KhronosGroup/SPIRV-Reflect.git
-[submodule "external/simplecpp"]
-	path = external/simplecpp
-	url = git@github.com:cppcheck-opensource/simplecpp.git
