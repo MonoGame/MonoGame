@@ -573,6 +573,11 @@ mgbyte MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
 #if defined(__EMSCRIPTEN__)
         if (event_.Type == MGEventType::DropComplete)
             MGP_Web_OnDropCompleteDispatched();
+        else if (event_.Type == MGEventType::WindowResized)
+            MGP_Web_OnBrowserResizeDispatched(
+                reinterpret_cast<MGP_Window*>(event_.Window.Window),
+                event_.Window.Data1,
+                event_.Window.Data2);
 #endif
 
         return true;
