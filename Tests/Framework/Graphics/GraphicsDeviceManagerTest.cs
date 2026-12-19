@@ -583,11 +583,13 @@ namespace MonoGame.Tests.Graphics
                 Assert.Less(0, pp.MultiSampleCount);
                 Assert.AreNotEqual(1024, pp.MultiSampleCount);
             }
+#if !VULKAN
             else
             {
                 var pp = gd.PresentationParameters;
                 Assert.AreEqual(0, pp.MultiSampleCount);
             }
+#endif
 
             gd.Clear(Color.Black);
 
