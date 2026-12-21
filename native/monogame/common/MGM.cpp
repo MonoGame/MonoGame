@@ -32,8 +32,14 @@ struct MGG_Texture;
 void MGM_ReadSignature(const char* filepath, uint8_t* signature)
 {
 	memset(signature, 0, 16);
-
+	 
+#ifdef _MSC_VER
+	FILE* handle;
+	if (fopen_s(&handle, filepath, "rb") != 0)
+		return;
+#else
 	FILE* handle = fopen(filepath, "rb");
+#endif
 	if (handle == nullptr)
 		return;
 
@@ -79,7 +85,7 @@ void MGM_AudioDecoder_Ogg::Initialize(const char* filepath, MGM_AudioDecoderInfo
 
 	info.samplerate = vinfo->rate;
 	info.channels = vinfo->channels;
-	info.duration = (samples / (float)info.samplerate) * 1000ull;
+	info.duration = (samples * 1000ull) / info.samplerate;
 
 	// Decode 250ms of audio per decode step.
 	_sizeInBytes = ((info.samplerate / 4) * info.channels) * 2;
@@ -188,7 +194,7 @@ void MGM_AudioDecoder_Mp3::Initialize(const char* filepath, MGM_AudioDecoderInfo
 
 	info.samplerate = _mp3d->info.hz;
 	info.channels = _mp3d->info.channels;
-	info.duration = ((_mp3d->samples / info.channels) / (float)info.samplerate) * 1000ull;
+	info.duration = (_mp3d->samples * 1000ull) / ((uint64_t)info.channels * info.samplerate);
 
 	// Decode 250ms of audio per decode step.
 	_sizeInSamples = ((info.samplerate / 4) * info.channels);
@@ -202,7 +208,7 @@ void MGM_AudioDecoder_Mp3::SetPosition(mgulong timeMs)
 	if (!_mp3d)
 		return;
 
-	uint64_t pos = (timeMs / 1000.0f) * _mp3d->info.hz;
+	uint64_t pos = (timeMs * _mp3d->info.hz) / 1000ull;
 	if (mp3dec_ex_seek(_mp3d, pos) == 0)
 		_finished = false;
 }
@@ -216,7 +222,7 @@ bool MGM_AudioDecoder_Mp3::Decode(mgbyte*& buffer, mguint& size)
 		return true;
 
 	int bitstream = 0;
-	int readSamples = 0;
+	mgulong readSamples = 0;
 	char* dest = (char*)_buffer;
 
 	while (readSamples < _sizeInSamples)
@@ -241,7 +247,7 @@ bool MGM_AudioDecoder_Mp3::Decode(mgbyte*& buffer, mguint& size)
 		dest += readed * 2;
 	}
 
-	size = readSamples * 2;
+	size = (mguint)readSamples * 2;
 	buffer = (mgbyte*)_buffer;
 
 	return _finished;
