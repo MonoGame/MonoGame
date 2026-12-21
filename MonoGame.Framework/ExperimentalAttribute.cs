@@ -7,9 +7,11 @@ namespace System.Diagnostics.CodeAnalysis;
 // C# compiler matches by name and constructor signature,
 // so we define our internal ExperimentalAttribute for older frameworks,
 // until we move away from netstandard2.1.
+
 /// <summary>
 /// This is a polyfill of the ExperimentalAttribute from .net.
-/// Along with <see cref="DiagnosticId"/>, <see cref="UrlFormat"/> should be populated to point at the relevant GitHub issue that documents the experimental feature.
+/// Along with <see cref="DiagnosticId"/>, <see cref="UrlFormat"/> should be populated
+/// to point at the relevant GitHub issue that documents the experimental feature.
 /// </summary>
 /// <param name="diagnosticId">GitHub issue ID, prefixed with "MG_EXP_"</param>
 [AttributeUsage(AttributeTargets.All, Inherited = false)]
