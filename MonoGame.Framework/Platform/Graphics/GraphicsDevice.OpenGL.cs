@@ -899,7 +899,6 @@ namespace Microsoft.Xna.Framework.Graphics
             }
         }
 
-#if !GLES
         private static uint GetDrawBufferMask(int drawBufferCount)
         {
             if (drawBufferCount <= 0)
@@ -914,6 +913,9 @@ namespace Microsoft.Xna.Framework.Graphics
         private void ApplyRenderTargetDrawBuffers(ShaderProgram shaderProgram)
         {
             if (_currentRenderTargetCount <= 0)
+                return;
+
+            if (GL.BoundApi == GL.RenderApi.ES && glMajorVersion < 3)
                 return;
 
             uint fragmentOutputMask = shaderProgram != null
@@ -945,7 +947,6 @@ namespace Microsoft.Xna.Framework.Graphics
             
             GraphicsExtensions.CheckGLError();
         }
-#endif
 
         private IRenderTarget PlatformApplyRenderTargets()
         {
@@ -981,9 +982,7 @@ namespace Microsoft.Xna.Framework.Graphics
                 this.framebufferHelper.BindFramebuffer(glFramebuffer);
             }
 
-#if !GLES
             ApplyRenderTargetDrawBuffers(_shaderProgram);
-#endif
 
             // Reset the raster state because we flip vertices
             // when rendering offscreen and hence the cull direction.
@@ -1031,10 +1030,8 @@ namespace Microsoft.Xna.Framework.Graphics
                 _shaderProgram = shaderProgram;
             }
 
-#if !GLES
             if (IsRenderTargetBound)
                 ApplyRenderTargetDrawBuffers(shaderProgram);
-#endif
 
             var posFixupLoc = shaderProgram.GetUniformLocation("posFixup");
             if (posFixupLoc == -1)
