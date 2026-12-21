@@ -64,6 +64,7 @@ set_target_properties(FAudio-static PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY "${MONOGAME_BROWSER_OUTPUT_ROOT}/$<CONFIG>")
 
 add_library(mgruntime STATIC
+    "${MONOGAME_NATIVE_ROOT}/common/MGC_Config.cpp"
     "${MONOGAME_NATIVE_ROOT}/common/MGI.cpp"
     "${MONOGAME_NATIVE_ROOT}/common/MG_Asset.cpp"
     "${MONOGAME_NATIVE_ROOT}/common/mg_audio.cpp"
