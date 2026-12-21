@@ -113,6 +113,11 @@ namespace Microsoft.Xna.Framework.Graphics
                 upgraded.Insert(0, "#version 300 es\n");
 
             upgraded = upgraded
+                .Replace("texture2DProj(", "textureProj(")
+                .Replace("texture3DProj(", "textureProj(")
+                .Replace("texture2DLod(", "textureLod(")
+                .Replace("texture3DLod(", "textureLod(")
+                .Replace("textureCubeLod(", "textureLod(")
                 .Replace("texture2D(", "texture(")
                 .Replace("textureCube(", "texture(")
                 .Replace("texture3D(", "texture(");
