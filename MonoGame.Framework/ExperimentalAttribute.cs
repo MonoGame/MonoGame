@@ -1,4 +1,6 @@
-﻿namespace System.Diagnostics.CodeAnalysis;
+﻿#pragma warning disable IDE0130
+namespace System.Diagnostics.CodeAnalysis;
+#pragma warning restore IDE0130
 
 #if !NET8_0_OR_GREATER
 
@@ -22,10 +24,10 @@ internal sealed class ExperimentalAttribute(string diagnosticId) : Attribute
 /// <summary>
 /// Provides values to be used with <see cref="ExperimentalAttribute"/>.
 /// Each feature to be guarded with <see cref="ExperimentalAttribute"/> should have their DiagnosticId and IssueUrl
-/// constructed using the standard <see cref="DiagnosticIds.DiagnosticIdPrefix"/> and <see cref="DiagnosticIds.BaseUrl"/> values,
+/// constructed using the standard <see cref="MonoGameDiagnosticIds.DiagnosticIdPrefix"/> and <see cref="MonoGameDiagnosticIds.BaseUrl"/> values,
 /// using a GitHub issue ID, so that error messages point at the relevant issue on GitHub as documentation of the feature.
 /// </summary>
-internal static class DiagnosticIds
+internal static class MonoGameDiagnosticIds
 {
     private const string DiagnosticIdPrefix = "MG_EXP_";
     private const string BaseUrl = "https://github.com/MonoGame/MonoGame/issues/";

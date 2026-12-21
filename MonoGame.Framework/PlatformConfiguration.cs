@@ -15,7 +15,7 @@ namespace MonoGame.Framework;
 /// Platform backends read these values before or during device initialization.
 /// </para>
 /// </remarks>
-[Experimental(DiagnosticIds.PlatformConfiguration.DiagnosticId, UrlFormat = DiagnosticIds.PlatformConfiguration.IssueUrl)]
+[Experimental(MonoGameDiagnosticIds.PlatformConfiguration.DiagnosticId, UrlFormat = MonoGameDiagnosticIds.PlatformConfiguration.IssueUrl)]
 public static partial class PlatformConfiguration
 {
 }
