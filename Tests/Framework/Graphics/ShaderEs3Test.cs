@@ -58,7 +58,7 @@ namespace MonoGame.Tests.Graphics
         public void UpgradeBuiltInShadersToEs3Layout(string effectName)
         {
             var effectStrem = ReadGlslFromManifestStream(effectName);
-            Assert.That(blobs, Is.Not.Empty);
+            Assert.That(effectStrem, Is.Not.Empty);
 
             foreach (var glsl in effectStrem)
             {
