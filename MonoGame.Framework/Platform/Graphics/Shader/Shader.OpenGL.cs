@@ -132,6 +132,7 @@ namespace Microsoft.Xna.Framework.Graphics
             }
 
             upgraded.Replace("varying ", "in ");
+            upgraded.Replace("gl_FragDepthEXT", "gl_FragDepth");
 
             bool needsDecl = false;
 
