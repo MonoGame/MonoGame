@@ -104,7 +104,7 @@ namespace Microsoft.Xna.Framework.Graphics
             return _shaderHandle;
         }
 
-        private static string UpgradeEs2ShaderSourceToEs3(string glslCode, ShaderStage stage)
+        internal static string UpgradeEs2ShaderSourceToEs3(string glslCode, ShaderStage stage)
         {
             // Let's hack the emitted code to be ES 3.x syntax, see what happens.
             var upgraded = new StringBuilder(glslCode, glslCode.Length + 256);
@@ -155,13 +155,8 @@ namespace Microsoft.Xna.Framework.Graphics
 
             if (needsDecl)
             {
-                var marker = "#endif\n";
-                var decl = "layout(location = 0) out vec4 _mgColor0;\n";
-                var markerIndex = upgradedResult.IndexOf(marker, StringComparison.Ordinal);
-                if (markerIndex >= 0)
-                    upgradedResult = upgradedResult.Insert(markerIndex + marker.Length, decl);
-                else
-                    upgradedResult = decl + upgradedResult;
+                var mainIndex = upgradedResult.IndexOf("void main", StringComparison.Ordinal);
+                upgradedResult = upgradedResult.Insert(mainIndex, "layout(location = 0) out mediump vec4 _mgColor0;\n");
             }
 
             return upgradedResult;
