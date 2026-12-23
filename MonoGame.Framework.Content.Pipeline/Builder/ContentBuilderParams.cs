@@ -298,12 +298,12 @@ public class ContentBuilderParams
         rootCommand.Subcommands.Add(buildCommand);
 
         var serverCommand = new Command("server", "Start a content server.");
-        var sererOptions = new ServerOptions(serverCommand);
+        var serverOptions = new ServerOptions(serverCommand);
         serverCommand.SetAction(parseResult =>
         {
             ret = rootOptions.GetBoundValue(parseResult);
             ret.Mode = ContentBuilderMode.Server;
-            ret.Servers = sererOptions.GetBoundValue(parseResult);
+            ret.Servers = serverOptions.GetBoundValue(parseResult);
         });
         rootCommand.Subcommands.Add(serverCommand);
 
