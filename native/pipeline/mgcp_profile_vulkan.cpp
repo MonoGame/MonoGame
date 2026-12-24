@@ -30,7 +30,7 @@
 #define Interface struct
 #endif
 
-#include <dxcapi.h>
+#include <dxcapi_static.h>
 
 #include <spirv_reflect.h>
 
@@ -245,9 +245,6 @@ bool VulkanShaderProfile::Compile(
 	// TODO: Why exactly?
 	arguments.push_back(L"-fvk-use-dx-layout");
 
-	// Adds HLSL specific reflection information to the SPIR-V
-	// https://github.com/Microsoft/DirectXShaderCompiler/blob/main/docs/SPIR-V.rst#reflection
-	arguments.push_back(L"-fspv-reflect");
 
 	if (shader.type == ShaderType::Vertex)
 	{

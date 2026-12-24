@@ -28,10 +28,8 @@
 #define Interface struct
 #endif
 
-#include <dxcapi.h>
-#include <d3d12shader.h>
-
-//#pragma comment(lib, "dxcompiler.lib")
+#include <dxcapi_static.h>
+#include <d3d12shader_static.h>
 
 
 template <typename T>

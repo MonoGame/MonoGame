@@ -46,7 +46,8 @@ public class EffectProcessor : ContentProcessor<EffectContent, CompiledEffectCon
 
         byte[] bytecode;
 
-        if (context.TargetPlatform == TargetPlatform.WindowsDX12)
+        if (context.TargetPlatform == TargetPlatform.WindowsDX12 ||
+            context.TargetPlatform == TargetPlatform.DesktopVK)
         {
             // Call the native pipeline to compile the full effect.
             var effect_options = new MGCP_EffectOptions();

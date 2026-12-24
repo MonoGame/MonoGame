@@ -50,8 +50,7 @@ function pipeline_native()
         "../../external/slang/lib/win-x64/lz4.lib",
         "../../external/slang/lib/win-x64/cmark-gfm.lib",
         
-        "../../external/dxc/lib/x64/dxcompiler.lib",
-        "../../external/dxc/lib/x64/dxil.lib",
+        "../../external/dxc/lib/win-x64/dxcompiler.lib",
     }
 
     filter "system:linux"
@@ -69,8 +68,8 @@ function pipeline_native()
         "../../external/stb",
         "../../external/slang/include",
         "../../external/simplecpp",
-        "../../external/dxc/inc",
-	"../../external/SPIRV-Reflect",
+        "../../external/dxc/include/dxc",
+	    "../../external/SPIRV-Reflect",
         "../monogame/external/vulkan-headers/include"
     }
     vpaths {

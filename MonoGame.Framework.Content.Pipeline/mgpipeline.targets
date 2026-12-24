@@ -10,6 +10,9 @@
 		<DependencyVersionSlang>v2026.24.2</DependencyVersionSlang>
 		<ExternalPathSlang>$(MSBuildThisFileDirectory)..\external\slang</ExternalPathSlang>
 		<DependencyUrlSlang>https://github.com/MonoGame/MonoGame.Library.Slang/releases/download/$(DependencyVersionSlang)/slang-static-all.zip</DependencyUrlSlang>
+		<DependencyVersionDXC>v1.10.2611</DependencyVersionDXC>
+		<ExternalPathDXC>$(MSBuildThisFileDirectory)..\external\dxc</ExternalPathDXC>
+		<DependencyUrlDXC>https://github.com/MonoGame/MonoGame.Library.DirectXShaderCompiler/releases/download/$(DependencyVersionDXC)/dxc-static-all.zip</DependencyUrlDXC>
 	</PropertyGroup>
 		
 	<ItemGroup>
@@ -64,10 +67,31 @@
 		
 		<Touch Files="$(ExternalPathSlang)\$(DependencyVersionSlang)" AlwaysCreate="true" />		
 	</Target>
-	
+
+	<Target Name="MGResolveDependencyDXC" Condition="!Exists('$(ExternalPathDXC)\$(DependencyVersionDXC)')">
+		<Message Importance="high" Text="Downloading DXC dependency..." />
+
+		<RemoveDir Directories="$(ExternalPathDXC)" />
+		<MakeDir Directories="$(ExternalPathDXC)" />
+
+		<DownloadFile SourceUrl="$(DependencyUrlDXC)"
+			   DestinationFolder="$(ExternalPathDXC)"
+			   DestinationFileName="$(DependencyVersionDXC).zip"
+			   Retries="3"
+			   RetryDelayMilliseconds="1000" />
+
+		<Unzip	SourceFiles="$(ExternalPathDXC)\$(DependencyVersionDXC).zip"
+				DestinationFolder="$(ExternalPathDXC)"
+				OverwriteReadOnlyFiles="true" />
+
+		<Delete Files="$(ExternalPathDXC)\$(DependencyVersionDXC).zip" />
+
+		<Touch Files="$(ExternalPathDXC)\$(DependencyVersionDXC)" AlwaysCreate="true" />
+	</Target>
+
 	<Target Name="BuildMGCPW"
-			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'"
-			DependsOnTargets="MGResolveDependencySlang"
+			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT' and '$(BuildingInsideVisualStudio)' != 'True'"
+			DependsOnTargets="MGResolveDependencySlang;MGResolveDependencyDXC"
 			BeforeTargets="CollectPackageReferences">
 		<Exec Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true">
 			<Output TaskParameter="ConsoleOutput" PropertyName="MGMSBuild" />
@@ -81,8 +105,8 @@
 	</Target>
 
 	<Target Name="BuildMGCPU"
-			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT'"
-			DependsOnTargets="MGResolveDependencySlang"
+			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT' and '$(BuildingInsideVisualStudio)' != 'True'"
+			DependsOnTargets="MGResolveDependencySlang;MGResolveDependencyDXC"
 			BeforeTargets="CollectPackageReferences">
 		<PropertyGroup>
 			<!-- Linux/macOS: build for the host architecture (no cross-compilation) -->
