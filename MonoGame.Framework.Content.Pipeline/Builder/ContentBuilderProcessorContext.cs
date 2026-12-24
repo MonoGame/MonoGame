@@ -91,7 +91,7 @@ class ContentBuilderProcessorContext(ContentBuilder builder, string relativePath
     {
         var processContext = new ContentBuilderProcessorContext(builder, relativePath, contentInfo, ContentFileCache);
         using var _ = ContextScopeFactory.BeginContext(processContext);
-        var processedObject = processor.Process(input!, processContext);
+        var processedObject = builder.Coordinator.RunConcurrentJob(processor, () => processor.Process(input!, processContext));
         return (TOutput)processedObject;
     }
 }

@@ -10,6 +10,8 @@ class ContentCache : IContentCache
 {
     private const string CacheFileName = "cache.yaml";
 
+    private readonly object _cacheLock = new();
+    private readonly object _flushLock = new();
     private Dictionary<string, ContentFileCache> _cache = [];
     private readonly HashSet<string> _unusedOutputs = [];
 
@@ -53,13 +55,33 @@ class ContentCache : IContentCache
             return;
         }
 
-        if (!File.Exists(dirPath))
+        if (!Directory.Exists(dirPath))
         {
             Directory.CreateDirectory(dirPath);
         }
 
-        var text = ContentBuilderHelper.Serializer.Serialize(_cache);
-        File.WriteAllText(cacheFilePath, text);
+        // This may be triggered while the flush is already running at the end of a build.
+        lock (_flushLock)
+        {
+            string text;
+            lock (_cacheLock)
+            {
+                var sortedCache = new SortedDictionary<string, ContentFileCache>(StringComparer.Ordinal);
+                foreach (var (key, fileCache) in _cache)
+                {
+                    fileCache.EnsureDeterministicOrder();
+                    sortedCache[key] = fileCache;
+                }
+
+                text = ContentBuilderHelper.Serializer.Serialize(sortedCache);
+            }
+
+            // Write to a temporary file first, so a process killed mid-write can't leave a truncated cache behind.
+            var tempFilePath = $"{cacheFilePath}.{DateTime.UtcNow:yyyyMMdd_HHmmssfff}.tmp";
+
+            File.WriteAllText(tempFilePath, text);
+            File.Move(tempFilePath, cacheFilePath, overwrite: true);
+        }
     }
 
     public IContentFileCache CreateContentFileCache(ContentBuilder builder, ContentInfo info) => new ContentFileCache
@@ -74,18 +96,26 @@ class ContentCache : IContentCache
 
     public IContentFileCache? ReadContentFileCache(ContentBuilder builder, string relativeOutputPath)
     {
-        if (!_cache.TryGetValue(relativeOutputPath.Sanitize(), out ContentFileCache? fileCache))
+        var key = relativeOutputPath.Sanitize();
+        lock (_cacheLock)
         {
-            return null;
+            if (!_cache.TryGetValue(key, out ContentFileCache? fileCache))
+            {
+                return null;
+            }
+            return fileCache;
         }
-        return fileCache;
     }
 
     public void WriteContentFileCache(ContentBuilder builder, string relativeOutputPath, IContentFileCache? fileCache)
     {
         if (fileCache is ContentFileCache builderFileCache)
         {
-            _cache[relativeOutputPath.Sanitize()] = builderFileCache;
+            var key = relativeOutputPath.Sanitize();
+            lock (_cacheLock)
+            {
+                _cache[key] = builderFileCache;
+            }
         }
     }
 
@@ -96,30 +126,37 @@ class ContentCache : IContentCache
             return;
         }
 
-        foreach (var (outputPath, _) in builderFileCache.Outputs)
+        lock (_cacheLock)
         {
-            _unusedOutputs.Remove(outputPath);
+            foreach (var (outputPath, _) in builderFileCache.Outputs)
+            {
+                _unusedOutputs.Remove(outputPath);
+            }
         }
     }
 
     public void CleanCache(ContentBuilder builder)
     {
-        foreach (var outputPath in _unusedOutputs)
+        // Locked so an interrupt-triggered FlushCache can't enumerate the cache while it's being modified.
+        lock (_cacheLock)
         {
-            _cache.Remove(outputPath);
-        }
-
-        foreach (var outputPath in _unusedOutputs)
-        {
-            var outputFilePath = Path.Combine(builder.Parameters.RootedOutputDirectory, outputPath);
-            if (!IsOutputUsed(outputPath) && File.Exists(outputFilePath))
+            foreach (var outputPath in _unusedOutputs)
             {
-                builder.Logger.Log("Deleting: " + outputPath);
-                File.Delete(outputFilePath);
+                _cache.Remove(outputPath);
             }
-        }
 
-        _unusedOutputs.Clear();
+            foreach (var outputPath in _unusedOutputs)
+            {
+                var outputFilePath = Path.Combine(builder.Parameters.RootedOutputDirectory, outputPath);
+                if (!IsOutputUsed(outputPath) && File.Exists(outputFilePath))
+                {
+                    builder.Logger.Log("Deleting: " + outputPath);
+                    File.Delete(outputFilePath);
+                }
+            }
+
+            _unusedOutputs.Clear();
+        }
     }
 
     private bool IsOutputUsed(string outputPathToCheck)

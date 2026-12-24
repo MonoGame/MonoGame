@@ -2,6 +2,8 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
+using YamlDotNet.Serialization;
+
 namespace Microsoft.Xna.Framework.Content.Pipeline
 {
     /// <summary>
@@ -9,6 +11,10 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     /// </summary>
     public abstract class ContentProcessor<TInput, TOutput> : IContentProcessor where TOutput : notnull
     {
+        /// <inheritdoc/>
+        [YamlIgnore]
+        public virtual ushort ConcurrencyLimit { get; set; } = 1;
+
         /// <summary>
         /// Initializes a new instance of the ContentProcessor class.
         /// </summary>
@@ -26,7 +32,7 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
         public abstract TOutput Process(TInput input, ContentProcessorContext context);
 
         /// <summary>
-        /// Gets or sets the version of the current content processor that will be used to determien if the content needs to be rebuilt.
+        /// Gets or sets the version of the current content processor that will be used to determine if the content needs to be rebuilt.
         /// </summary>
         public virtual string Version { get; set; }
 

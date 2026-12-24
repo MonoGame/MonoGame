@@ -10,6 +10,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     [ContentImporter(".mp4", DisplayName = "H.264 Video - MonoGame", DefaultProcessor = "VideoProcessor")]
     public class H264Importer : ContentImporter<VideoContent>
     {
+        /// <summary>
+        /// Initializes a new instance of <see cref="H264Importer"/>.
+        /// </summary>
+        public H264Importer()
+        {
+            if (GetType() == typeof(H264Importer))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
         /// <inheritdoc/>
         public override VideoContent Import(string filename, ContentImporterContext context) => new(filename);
     }
