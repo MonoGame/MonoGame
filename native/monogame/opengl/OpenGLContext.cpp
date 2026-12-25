@@ -180,7 +180,10 @@ bool OpenGLContext::Create(SDL_Window* nextWindow)
 
     SDL_GLContext nextHandle = SDL_GL_CreateContext(nextWindow);
     if (nextHandle == nullptr && previousHandle == nullptr)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_RENDER, "SDL_GL_CreateContext failed: %s", SDL_GetError());
         return false;
+    }
 
     if (previousHandle != nullptr)
         SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
@@ -263,7 +266,7 @@ void OpenGLContext::SetSwapInterval(mgint nextSyncInterval)
     MakeCurrent();
 
     if (SDL_GL_SetSwapInterval(nextSyncInterval > 0 ? 1 : 0) < 0)
-        MGGL_FAIL_SDL("SDL_GL_SetSwapInterval failed");
+        SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO, "SDL_GL_SetSwapInterval failed: %s", SDL_GetError());
 
     syncInterval = nextSyncInterval;
 #endif

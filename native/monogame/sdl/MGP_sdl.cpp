@@ -573,6 +573,11 @@ mgbyte MGP_Platform_PollEvent(MGP_Platform* platform, MGP_Event& event_)
 #if defined(__EMSCRIPTEN__)
         if (event_.Type == MGEventType::DropComplete)
             MGP_Web_OnDropCompleteDispatched();
+        else if (event_.Type == MGEventType::WindowResized)
+            MGP_Web_OnBrowserResizeDispatched(
+                reinterpret_cast<MGP_Window*>(event_.Window.Window),
+                event_.Window.Data1,
+                event_.Window.Data2);
 #endif
 
         return true;
@@ -1014,7 +1019,7 @@ static mgbyte MGP_Window_CreateNativeWindowInternal(
 
 	Uint32 flags = SDL_WINDOW_HIDDEN;// | SDL_WINDOW_FULLSCREEN_DESKTOP;
 
-#if defined(MG_VULKAN) || defined(MG_DIRECTX12)
+#if defined(MG_VULKAN)
 	flags |= SDL_WINDOW_VULKAN;
 #elif defined(MG_OPENGL)
 #if defined(__EMSCRIPTEN__)
@@ -1041,14 +1046,14 @@ static mgbyte MGP_Window_CreateNativeWindowInternal(
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, windowCreateInfo != nullptr ? windowCreateInfo->StencilSize : 8);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, windowCreateInfo != nullptr ? windowCreateInfo->MultiSampleBuffers : 0);
     SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, windowCreateInfo != nullptr ? windowCreateInfo->MultiSampleSamples : 0);
-    SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
+    SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, -1);
 #if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
 #endif
     flags |= SDL_WINDOW_OPENGL;
-#else
+#elif !defined(MG_DIRECTX12)
 	#error Not implemented
 #endif
 

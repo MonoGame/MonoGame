@@ -37,12 +37,14 @@ body:
   attributes:
     label: Which MonoGame platform are you using?
     options:
-      - MonoGame Android Application (mgandroid)
-      - MonoGame Cross-Platform Desktop Application (mgdesktopgl)
-      - MonoGame Windows Desktop Application (mgwindowsdx)
-      - MonoGame iOS Application (mgios)
-      - MonoGame Windows Desktop DirectX 12 Application
-      - MonoGame Cross-Platform Desktop Vulkan Application
+      - "[Legacy] MonoGame Cross-Platform OpenGL Desktop Application (mgdesktopgl)"
+      - "[Legacy] MonoGame Windows Desktop Application (mgwindowsdx)"
+      - "[Native] MonoGame Cross-Platform OpenGL 4 Desktop Application (mgdesktopgl4)"
+      - "[Native] MonoGame Cross-Platform Vulkan Desktop Application (mgdesktopvk)"
+      - "[Native] MonoGame Web Application (mgweb)"
+      - "[Native] MonoGame Windows Desktop DirectX 12 Application (mgwindowsdx12)"
+      - "[Mobile] MonoGame Android Application (mgandroid)"
+      - "[Mobile] MonoGame iOS Application (mgios)"
       - N/A
 - type: input
   id: operating-system
