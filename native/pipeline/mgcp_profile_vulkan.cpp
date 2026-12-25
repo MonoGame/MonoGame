@@ -11,10 +11,13 @@
 #include <vulkan/vulkan_core.h>
 
 #include <slang.h>
-#include <combaseapi.h>
 #include <memory>
 #include <string>
 #include <map>
+
+#ifdef _WIN32
+#include <combaseapi.h>
+#endif
 
 // Stuff for COM light DXC API.
 #ifndef STDMETHODCALLTYPE
@@ -272,6 +275,7 @@ bool VulkanShaderProfile::Compile(
 	{
 		arguments.push_back(L"-Zi");
 
+		/*
 		std::string debug_path = "\"";
 		debug_path += shader.debug_symbol_path;
 		debug_path += "\\";
@@ -284,6 +288,7 @@ bool VulkanShaderProfile::Compile(
 		symbol_path = std::wstring(debug_path.begin(), debug_path.end());
 
 		arguments.push_back(L"-Fd"); arguments.push_back(symbol_path.c_str());
+		*/
 	} 
 	else
 	{

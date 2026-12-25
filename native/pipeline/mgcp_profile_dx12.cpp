@@ -9,10 +9,13 @@
 #include "memstream.h"
 
 #include <slang.h>
-#include <combaseapi.h>
 #include <memory>
 #include <string>
 #include <map>
+
+#ifdef _WIN32
+#include <combaseapi.h>
+#endif
 
 // Stuff for COM light DXC API.
 #ifndef STDMETHODCALLTYPE

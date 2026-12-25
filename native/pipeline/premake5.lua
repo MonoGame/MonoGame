@@ -95,6 +95,9 @@ function pipeline_native()
     vpaths {
         ["external/*"] = { "../../external/**" }
     }
+
+    filter "system:not windows"
+    includedirs { "../../external/dxc/include/nix" }
 end
 
 workspace "pipeline"
