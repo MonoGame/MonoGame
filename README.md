@@ -30,9 +30,9 @@ It is an open-source re-implementation of the discontinued [Microsoft's XNA Fram
 We support a growing list of platforms across the desktop, mobile, and console space. If there is a platform we do not support, please [make a request](https://github.com/MonoGame/MonoGame/issues) or [come help us](CONTRIBUTING.md) add it.
 
 * Desktop PCs
-  * Windows 10 (22H2+) and up (OpenGL[^1] & DirectX 10[^2])
-  * Linux[^3] and up (OpenGL[^1])
-  * macOS 13 "Ventura" and up (OpenGL[^1])
+  * Windows 10 (22H2+) and up (OpenGL, Vulkan, and DirectX 11/12)
+  * Linux[^1] and up (OpenGL & Vulkan)
+  * macOS 13 "Ventura" and up (OpenGL & Vulkan)
 * Mobile/Tablet Devices
   * Android 6 (API 23) and up (OpenGL)
   * iOS/iPadOS 12.2 and up (OpenGL)
@@ -43,13 +43,9 @@ We support a growing list of platforms across the desktop, mobile, and console s
   * Nintendo Switch 1 & 2
 
 > [!NOTE]
-> Vulkan and DirectX12 graphics support is also being added in **preview** for `3.8.5` for supported platforms.
+> Web support using WebAssembly is also being added in **preview** for `3.8.7`.
 
-[^1]: An experimental Vulkan implementation is available to source code users.
-
-[^2]: An experimental DirectX 12 implementation is available to source code users.
-
-[^3]: Requires a distribution with glibc 2.27 or up. This includes SteamOS 3.0 and up, Ubuntu 22.04 and up, Debian 12 and up, CentOS 9 and up among other unlisted distributions.
+[^1]: Requires a distribution with glibc 2.27 or up. This includes SteamOS 3.0 and up, Ubuntu 22.04 and up, Debian 12 and up, CentOS 9 and up among other unlisted distributions.
 
 ## Resources
 
@@ -112,10 +108,12 @@ A high level breakdown of the components of the framework:
 * Project templates are in [Templates](Templates).
 * See [Tests](Tests) for the framework unit tests.
 * See [Tools/Tests](Tools/MonoGame.Tools.Tests) for the content pipeline and other tool tests.
-* The [mgcb](Tools/MonoGame.Content.Builder) is a command line tool for content processing.
+* The [mgcb](Tools/MonoGame.Content.Builder) is a command line tool for content processing.[^2]
 * The [mgfxc](Tools/MonoGame.Effect.Compiler) is a command line effect compiler tool.
-* The [mgcb-editor](Tools/MonoGame.Content.Builder.Editor) tool is a GUI frontend for content processing.
-* (Preview) The [Content Builder Project](MonoGame.Framework.Content.Pipeline/Builder/) is a new console app framework for content processing.
+* The [mgcb-editor](Tools/MonoGame.Content.Builder.Editor) tool is a GUI frontend for content processing.[^2]
+* The [Content Builder Project](MonoGame.Framework.Content.Pipeline/Builder/) is a new console app framework for content processing.
+
+[^2]: The MGCB pipeline is deprecated, and using the new Content Builder Project is recommended in it's place.
 
 ## Helpful Links
 
