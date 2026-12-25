@@ -7,10 +7,10 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
 	<PropertyGroup>
-		<DependencyVersionSlang>v2026.24.2</DependencyVersionSlang>
+		<DependencyVersionSlang>v2026.24.2.1</DependencyVersionSlang>
 		<ExternalPathSlang>$(MSBuildThisFileDirectory)..\external\slang</ExternalPathSlang>
 		<DependencyUrlSlang>https://github.com/MonoGame/MonoGame.Library.Slang/releases/download/$(DependencyVersionSlang)/slang-static-all.zip</DependencyUrlSlang>
-		<DependencyVersionDXC>v1.10.2611</DependencyVersionDXC>
+		<DependencyVersionDXC>v1.10.2611.1</DependencyVersionDXC>
 		<ExternalPathDXC>$(MSBuildThisFileDirectory)..\external\dxc</ExternalPathDXC>
 		<DependencyUrlDXC>https://github.com/MonoGame/MonoGame.Library.DirectXShaderCompiler/releases/download/$(DependencyVersionDXC)/dxc-static-all.zip</DependencyUrlDXC>
 	</PropertyGroup>
