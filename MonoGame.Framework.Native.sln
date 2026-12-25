@@ -1,13 +1,8 @@
-
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MonoGame.Framework.Native", "MonoGame.Framework\MonoGame.Framework.Native.csproj", "{56BA741D-6AF1-489B-AB00-338DE11B1D32}"
-EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tools", "Tools", "{65B3DC17-24BA-4C39-810F-E371AC48199A}"
-EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MonoGame.Generator.CTypes", "Tools\MonoGame.Generator.CTypes\MonoGame.Generator.CTypes.csproj", "{74F12E34-D96B-4EC1-A218-BAFC83DC6220}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MonoGame.Tests.DesktopVK", "Tests\MonoGame.Tests.DesktopVK.csproj", "{C670BF60-56F7-493F-B5DD-50F97DB80A04}"
 	ProjectSection(ProjectDependencies) = postProject
@@ -15,8 +10,15 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MonoGame.Tests.DesktopVK", 
 	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "desktopvk", "native\monogame\desktopvk.vcxproj", "{60D6243F-CC40-D9B5-157F-8A5B8128B70A}"
+	ProjectSection(ProjectDependencies) = postProject
+		{56BA741D-6AF1-489B-AB00-338DE11B1D32} = {56BA741D-6AF1-489B-AB00-338DE11B1D32}
+	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "windowsdx", "native\monogame\windowsdx.vcxproj", "{CC33DB03-389E-8F7A-81DC-4020ED856DCF}"
+	ProjectSection(ProjectDependencies) = postProject
+		{56BA741D-6AF1-489B-AB00-338DE11B1D32} = {56BA741D-6AF1-489B-AB00-338DE11B1D32}
+		{74DDD980-D85E-E545-3862-B9ECE3F6FF54} = {74DDD980-D85E-E545-3862-B9ECE3F6FF54}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonoGame.Tests.WindowsDX12", "Tests\MonoGame.Tests.WindowsDX12.csproj", "{DED1AF6C-E641-F89A-7E42-9A6DD07424A5}"
 	ProjectSection(ProjectDependencies) = postProject
@@ -24,6 +26,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonoGame.Tests.WindowsDX12"
 	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "desktopgl4", "native\monogame\desktopgl4.vcxproj", "{E662BF23-D21A-0171-3B22-DACC27F99B61}"
+	ProjectSection(ProjectDependencies) = postProject
+		{56BA741D-6AF1-489B-AB00-338DE11B1D32} = {56BA741D-6AF1-489B-AB00-338DE11B1D32}
+	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonoGame.Tests.DesktopGL4", "Tests\MonoGame.Tests.DesktopGL4.csproj", "{74DDD980-D85E-E545-3862-B9ECE3F6FF54}"
 	ProjectSection(ProjectDependencies) = postProject
@@ -52,18 +57,6 @@ Global
 		{56BA741D-6AF1-489B-AB00-338DE11B1D32}.Release|ARM64.Build.0 = Release|Any CPU
 		{56BA741D-6AF1-489B-AB00-338DE11B1D32}.Release|x64.ActiveCfg = Release|Any CPU
 		{56BA741D-6AF1-489B-AB00-338DE11B1D32}.Release|x64.Build.0 = Release|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Debug|ARM64.ActiveCfg = Debug|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Debug|ARM64.Build.0 = Debug|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Debug|x64.Build.0 = Debug|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Release|Any CPU.Build.0 = Release|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Release|ARM64.ActiveCfg = Release|ARM64
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Release|ARM64.Build.0 = Release|ARM64
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Release|x64.ActiveCfg = Release|Any CPU
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220}.Release|x64.Build.0 = Release|Any CPU
 		{C670BF60-56F7-493F-B5DD-50F97DB80A04}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{C670BF60-56F7-493F-B5DD-50F97DB80A04}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C670BF60-56F7-493F-B5DD-50F97DB80A04}.Debug|ARM64.ActiveCfg = Debug|Any CPU
@@ -139,9 +132,6 @@ Global
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
-	EndGlobalSection
-	GlobalSection(NestedProjects) = preSolution
-		{74F12E34-D96B-4EC1-A218-BAFC83DC6220} = {65B3DC17-24BA-4C39-810F-E371AC48199A}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {CDA9FB22-5A50-47C6-B732-CE09AC673DCA}
