@@ -21,7 +21,7 @@ enum class MGTextureAddressMode : int
 
 enum class MGTextureFilter : uint8_t
 {
-	None = -1,
+	None = 255,
 	Linear = 0,
 	Point = 1,
 	Anisotropic = 2,
