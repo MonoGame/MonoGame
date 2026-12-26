@@ -91,7 +91,7 @@
 	</Target>
 
 	<Target Name="BuildMGCPW"
-			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT' and '$(BuildingInsideVisualStudio)' != 'True'"
+			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT' and '$(DesignTimeBuild)' != 'True'"
 			DependsOnTargets="MGResolveDependencySlang;MGResolveDependencyDXC"
 			BeforeTargets="CollectPackageReferences">
 		<Exec Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true">
@@ -106,7 +106,7 @@
 	</Target>
 
 	<Target Name="BuildMGCPU"
-			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT' and '$(BuildingInsideVisualStudio)' != 'True'"
+			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT' and '$(DesignTimeBuild)' != 'True'"
 			DependsOnTargets="MGResolveDependencySlang;MGResolveDependencyDXC"
 			BeforeTargets="CollectPackageReferences">
 		<PropertyGroup>
