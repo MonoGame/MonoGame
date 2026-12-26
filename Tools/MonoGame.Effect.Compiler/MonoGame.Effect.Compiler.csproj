@@ -46,6 +46,9 @@
 	  <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\Native\Effect.Interop.cs">
 		  <Link>Effect.Interop.cs</Link>
 	  </Compile>
+	  <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\Native\PipelineResolver.cs">
+		  <Link>PipelineResolver.cs</Link>
+	  </Compile>
   </ItemGroup>
 
   <ItemGroup>

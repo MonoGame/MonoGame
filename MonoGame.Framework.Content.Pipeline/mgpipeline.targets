@@ -42,6 +42,7 @@
 		</Content>
 		<!-- macOS (universal binary) -->
 		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib" Condition="Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib')" Visible="false">
+			<Link>runtimes\osx\native\libmgpipeline.dylib</Link>
 			<PackagePath>runtimes\osx\native</PackagePath>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
