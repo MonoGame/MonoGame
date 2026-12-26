@@ -88,6 +88,7 @@ function pipeline_native()
     filter "system:macosx"
     libdirs (pipeline_unix_libdirs("osx-universal"))
     links (pipeline_unix_libs())
+    linkoptions { "-Wl,-dead_strip" }
 
     filter {}
     targetdir(platform_target_path)
