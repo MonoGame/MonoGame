@@ -299,57 +299,109 @@ bool VulkanShaderProfile::Compile(
 		arguments.push_back(L"-Qstrip_debug");
 	}
 
-	// Compile the shader and gather relection info.
 	DxcPtr<IDxcResult> result;
-	hr = _compiler->Compile(
-		&source_buffer,
-		arguments.data(),
-		static_cast<UINT32>(arguments.size()),
-		nullptr,
-		IID_PPV_ARGS(result.ppv())
-	);
 
-	if (FAILED(hr))
+	// Compile the shader once to get the runtime binary.
 	{
-		log.error("DXC Compile failed: ", hr);
-		return false;
-	}
+		hr = _compiler->Compile(
+			&source_buffer,
+			arguments.data(),
+			static_cast<UINT32>(arguments.size()),
+			nullptr,
+			IID_PPV_ARGS(result.ppv())
+		);
 
-	DxcPtr<IDxcBlobUtf8> errors;
-	hr = result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(errors.ppv()), nullptr);
-	if (SUCCEEDED(hr) && errors)
-	{
-		if (errors->GetStringLength() > 0)
-			log.info(errors->GetStringPointer());
-
-	}
-
-	// Be sure we didn't fail compiling.
-	HRESULT status;
-	hr = result->GetStatus(&status);
-	if (FAILED(hr))
-	{
-		log.error("DXC GetStatus failed: ", hr);
-		return false;
-	}
-	if (FAILED(status))
-	{
-		log.error("Failed to compile shader: ", status);
-		return false;
-	}
-
-	// Gather the shader binary blob which includes spirv reflection.
-	{
-		DxcPtr<IDxcBlob> blob;
-		hr = result->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(blob.ppv()), nullptr);
 		if (FAILED(hr))
 		{
-			log.error("DXC GetOutput failed: ", hr);
+			log.error("DXC Compile failed: ", hr);
 			return false;
 		}
 
-		shader.binary.resize(blob->GetBufferSize());
-		memcpy(shader.binary.data(), blob->GetBufferPointer(), shader.binary.size());
+		DxcPtr<IDxcBlobUtf8> errors;
+		hr = result->GetOutput(DXC_OUT_ERRORS, IID_PPV_ARGS(errors.ppv()), nullptr);
+		if (SUCCEEDED(hr) && errors)
+		{
+			if (errors->GetStringLength() > 0)
+				log.info(errors->GetStringPointer());
+
+		}
+
+		// Be sure we didn't fail compiling.
+		HRESULT status;
+		hr = result->GetStatus(&status);
+		if (FAILED(hr))
+		{
+			log.error("DXC GetStatus failed: ", hr);
+			return false;
+		}
+		if (FAILED(status))
+		{
+			log.error("Failed to compile shader: ", status);
+			return false;
+		}
+
+		// Gather the shader binary blob.
+		{
+			DxcPtr<IDxcBlob> blob;
+			hr = result->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(blob.ppv()), nullptr);
+			if (FAILED(hr))
+			{
+				log.error("DXC GetOutput failed: ", hr);
+				return false;
+			}
+
+			shader.binary.resize(blob->GetBufferSize());
+			memcpy(shader.binary.data(), blob->GetBufferPointer(), shader.binary.size());
+		}
+	}
+
+	// Now we compile the shader again with reflection info.
+	std::vector<uint8_t> reflect_binary;
+	{
+		arguments.push_back(L"-fspv-reflect");
+
+		// Compile the shader and gather relection info.
+		hr = _compiler->Compile(
+			&source_buffer,
+			arguments.data(),
+			static_cast<UINT32>(arguments.size()),
+			nullptr,
+			IID_PPV_ARGS(result.ppv())
+		);
+
+		if (FAILED(hr))
+		{
+			log.error("DXC Compile failed: ", hr);
+			return false;
+		}
+
+		// Be sure we didn't fail compiling.
+		HRESULT status;
+		hr = result->GetStatus(&status);
+		if (FAILED(hr))
+		{
+			log.error("DXC GetStatus failed: ", hr);
+			return false;
+		}
+		if (FAILED(status))
+		{
+			log.error("Failed to compile shader: ", status);
+			return false;
+		}
+
+		// Gather the shader binary blob which includes spirv reflection.
+		{
+			DxcPtr<IDxcBlob> blob;
+			hr = result->GetOutput(DXC_OUT_OBJECT, IID_PPV_ARGS(blob.ppv()), nullptr);
+			if (FAILED(hr))
+			{
+				log.error("DXC GetOutput failed: ", hr);
+				return false;
+			}
+
+			reflect_binary.resize(blob->GetBufferSize());
+			memcpy(reflect_binary.data(), blob->GetBufferPointer(), reflect_binary.size());
+		}
 	}
 
 	// Gather shader reflection information.
@@ -368,8 +420,8 @@ bool VulkanShaderProfile::Compile(
 
 		Module module;
 		SpvReflectResult res = spvReflectCreateShaderModule(
-			shader.binary.size(),
-			shader.binary.data(),
+			reflect_binary.size(),
+			reflect_binary.data(),
 			&module
 		);
 
