@@ -4,8 +4,10 @@
 
 #pragma once
 
+#include <cstdint>
 #include <vector>
-
+#include <string>
+#include <cstring>
 
 class memstream
 {
