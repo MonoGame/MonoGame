@@ -12,20 +12,31 @@ newoption {
     }
 }
 
-function pipeline_libs(platform)
-    local slang = { "slang-compiler", "compiler-core", "core", "miniz", "lz4", "cmark-gfm" }
-    local function file(dir, name)
-        if platform:find("^win%-") then
-            return "../../external/" .. dir .. "/lib/" .. platform .. "/" .. name .. ".lib"
-        else
-            return "../../external/" .. dir .. "/lib/" .. platform .. "/lib" .. name .. ".a"
-        end
-    end
+local slang_lib_names = { "slang-compiler", "compiler-core", "core", "miniz", "lz4", "cmark-gfm" }
+
+function pipeline_windows_libs(platform)
     local libs = {}
-    for _, name in ipairs(slang) do
-        table.insert(libs, file("slang", name))
+    for _, name in ipairs(slang_lib_names) do
+        table.insert(libs, "../../external/slang/lib/" .. platform .. "/" .. name .. ".lib")
     end
-    table.insert(libs, file("dxc", "dxcompiler"))
+    table.insert(libs, "../../external/dxc/lib/" .. platform .. "/dxcompiler.lib")
+    return libs
+end
+
+
+function pipeline_unix_libdirs(platform)
+    return {
+        "../../external/slang/lib/" .. platform,
+        "../../external/dxc/lib/" .. platform,
+    }
+end
+
+function pipeline_unix_libs()
+    local libs = {}
+    for _, name in ipairs(slang_lib_names) do
+        table.insert(libs, name)
+    end
+    table.insert(libs, "dxcompiler")
     return libs
 end
 
@@ -61,20 +72,22 @@ function pipeline_native()
     runtime "Release"
     defines {"STBI_WINDOWS_UTF8", "STBIW_WINDOWS_UTF8"}
     filter { "system:windows", "platforms:x64" }
-    links (pipeline_libs("win-x64"))
+    links (pipeline_windows_libs("win-x64"))
     filter { "system:windows", "platforms:arm64" }
-    links (pipeline_libs("win-arm64"))
+    links (pipeline_windows_libs("win-arm64"))
 
     -- Linux
     filter "system:linux"
     pic "On"
     linkgroups "On"
-    links (pipeline_libs("linux-" .. target_arch))
+    libdirs (pipeline_unix_libdirs("linux-" .. target_arch))
+    links (pipeline_unix_libs())
     links { "pthread", "dl" }
 
     -- MacOS
     filter "system:macosx"
-    links (pipeline_libs("osx-universal"))
+    libdirs (pipeline_unix_libdirs("osx-universal"))
+    links (pipeline_unix_libs())
 
     filter {}
     targetdir(platform_target_path)
