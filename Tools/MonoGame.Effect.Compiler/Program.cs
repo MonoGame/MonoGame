@@ -17,30 +17,12 @@ namespace MonoGame.Effect.Compiler;
 
 public static class Program
 {
-    // HACK!
-    static void RegisterNativeResolver()
-    {
-        System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(MGCP).Assembly, (name, asm, searchPath) =>
-        {
-            if (name == "mgpipeline")
-            {
-                var dir = Path.GetDirectoryName(asm.Location)!;
-                var path = Path.Combine(dir, "runtimes", "win-x64", "native", "mgpipeline.dll");
-                return System.Runtime.InteropServices.NativeLibrary.Load(path); // throws with a clearer error if this fails
-            }
-            return IntPtr.Zero; // anything else: default probing
-        });
-    }
-
-
     private static readonly List<(string, string)> sourceFiles = new();
 
     private static readonly Regex lineColumnRegex = new(@"\((\d*)(,)?(\d*)?(-)?(\d*)?\)", RegexOptions.Compiled);
 
     public static int Main(string[] args)
     {
-        RegisterNativeResolver();
-
         if (!Environment.Is64BitProcess)
         {
             Console.Error.WriteLine("The MonoGame content tools only work on a 64bit OS.");
