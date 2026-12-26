@@ -61,8 +61,9 @@ public static class Program
         // NOTE: This is the new shader compiler path that uses the
         // native mgpipeline which will eventually replace the old shader
         // compiler on all platforms.
-        if (options.Profile == ShaderProfile.DirectX_12 ||
-            options.Profile == ShaderProfile.Vulkan)
+        if (options.Preview &&
+            (   options.Profile == ShaderProfile.DirectX_12 ||
+                options.Profile == ShaderProfile.Vulkan))
         {
             // Call the native pipeline to compile the full effect.
             var effect_options = new MGCP_EffectOptions();
@@ -72,10 +73,6 @@ public static class Program
                 options.Profile.Name,
                 options.Debug,
                 outputDirectory);
-
-            //Console.WriteLine(RuntimeInformation.ProcessArchitecture);
-            //Console.WriteLine(RuntimeInformation.RuntimeIdentifier);
-            //Console.WriteLine(AppContext.GetData("NATIVE_DLL_SEARCH_DIRECTORIES"));
 
             var effect = new MGCP_Effect();
             int errors = MGCP.EffectCompiler_Compile(ref effect_options, out effect);

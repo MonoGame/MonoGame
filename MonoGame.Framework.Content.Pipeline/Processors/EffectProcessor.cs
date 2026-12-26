@@ -46,8 +46,12 @@ public class EffectProcessor : ContentProcessor<EffectContent, CompiledEffectCon
 
         byte[] bytecode;
 
-        if (context.TargetPlatform == TargetPlatform.WindowsDX12 ||
-            context.TargetPlatform == TargetPlatform.DesktopVK)
+        // NOTE: This is the new shader compiler path that uses the
+        // native mgpipeline which will eventually replace the old shader
+        // compiler on all platforms.
+        if (context.Preview &&
+            (   context.TargetPlatform == TargetPlatform.WindowsDX12 ||
+                context.TargetPlatform == TargetPlatform.DesktopVK))
         {
             // Call the native pipeline to compile the full effect.
             var effect_options = new MGCP_EffectOptions();

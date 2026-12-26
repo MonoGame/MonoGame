@@ -29,6 +29,7 @@ namespace MonoGame.Tests.ContentPipeline
             {
                 get { throw new NotImplementedException(); }
             }
+            public override bool Preview => true;
 
             public override void AddDependency(string filename)
             {

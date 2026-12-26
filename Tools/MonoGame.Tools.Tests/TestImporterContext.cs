@@ -38,6 +38,7 @@ namespace MonoGame.Tests.ContentPipeline
         {
             get { return _outputDirectory; }
         }
+        public override bool Preview => true;
 
         public override void AddDependency(string filename)
         {

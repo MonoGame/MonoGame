@@ -50,6 +50,8 @@ namespace MonoGame.Framework.Content.Pipeline.Builder
         /// <inheritdoc/>
         public override ContentIdentity SourceIdentity => new(_pipelineEvent.SourceFile);
 
+        public override bool Preview => false;
+
         /// <inheritdoc/>
         public override void AddDependency(string filename) => _pipelineEvent.Dependencies.AddUnique(filename);
 

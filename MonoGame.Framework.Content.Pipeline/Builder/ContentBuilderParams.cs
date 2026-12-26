@@ -95,6 +95,14 @@ public class ContentBuilderParams
             };
             rootCommand.Options.Add(logLevelOption);
 
+            var previewOption = new Option<bool>(name: "--preview")
+            {
+                Description = "Use the latest preview features: cross-platform DX12 and Vulkan shader compilers.",
+                DefaultValueFactory = _ => defaultValues.Preview,
+                Recursive = true
+            };
+            rootCommand.Options.Add(previewOption);
+
             _contentBuilderArgsFunc = (parseResult) =>
             {
                 var workingDir = parseResult.GetValue(workingDirectoryOption) ?? defaultValues.WorkingDirectory;
@@ -107,7 +115,8 @@ public class ContentBuilderParams
                     Platform = parseResult.GetValue(platformOption),
                     GraphicsProfile = parseResult.GetValue(graphicsProfileOption),
                     CompressContent = parseResult.GetValue(compressContentOption),
-                    LogLevel = parseResult.GetValue(logLevelOption)
+                    LogLevel = parseResult.GetValue(logLevelOption),
+                    Preview = parseResult.GetValue(previewOption)
                 };
             };
         }
@@ -260,6 +269,11 @@ public class ContentBuilderParams
     /// </summary>
     /// <value>A collection of <see cref="ContentServer"/> classes found by scaning all referenced assemblies.</value>
     public List<ContentServer> Servers { get; set; } = []; // TODO: Fix command line display
+
+    /// <summary>
+    /// Opt into using the latest preview features.
+    /// </summary>
+    public bool Preview { get; set; } = false;
 
     /// <summary>
     /// Parses out the main entry point args into a <see cref="ContentBuilderParams"/> to be used by <see cref="ContentBuilder"/>.

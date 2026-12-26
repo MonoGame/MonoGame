@@ -33,6 +33,8 @@ class ContentBuilderProcessorContext(ContentBuilder builder, string relativePath
 
     public override GraphicsProfile TargetProfile => builder.Parameters.GraphicsProfile;
 
+    public override bool Preview { get => builder.Parameters.Preview; }
+
     public override void AddDependency(string filename) => ContentFileCache.AddDependency(builder, filename);
 
     public override void AddOutputFile(string filename) => ContentFileCache.AddOutputFile(builder, filename);

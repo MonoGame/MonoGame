@@ -62,6 +62,11 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
         public abstract GraphicsProfile TargetProfile { get; }
 
         /// <summary>
+        /// Opts into current preview features of the pipeline.
+        /// </summary>
+        public abstract bool Preview { get; }
+
+        /// <summary>
         /// Initializes a new instance of ContentProcessorContext.
         /// </summary>
         public ContentProcessorContext()
