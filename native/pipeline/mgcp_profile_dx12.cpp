@@ -346,7 +346,7 @@ bool DirectX12ShaderProfile::Compile(
 	int32_t samplerMaxSlot = -1;
 	{
 		DxcPtr<IDxcBlob> blob;
-		DxcPtr<IDxcBlobUtf16> blob_path;
+		DxcPtr<IDxcBlobWide> blob_path;
 		hr = result->GetOutput(DXC_OUT_REFLECTION, IID_PPV_ARGS(blob.ppv()), blob_path.ppv());
 
 		if (FAILED(hr))

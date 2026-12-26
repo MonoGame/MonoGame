@@ -7,6 +7,7 @@
 class Shader;
 class PipelineLogger;
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
