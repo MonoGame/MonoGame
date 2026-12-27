@@ -83,6 +83,7 @@ function pipeline_native()
     libdirs (pipeline_unix_libdirs("linux-" .. target_arch))
     links (pipeline_unix_libs())
     links { "pthread", "dl" }
+    linkoptions { "-static-libstdc++", "-static-libgcc" }
 
     -- MacOS
     filter "system:macosx"
