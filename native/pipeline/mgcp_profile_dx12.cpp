@@ -415,18 +415,9 @@ bool DirectX12ShaderProfile::Compile(
 					// Store the default value here.
 					param.data.resize(param.rows * param.columns * 4, 0);
 
-					// This is for runtime use in assigning effect parameter
-					// values into the constant buffer.
-					cbuff.params.push_back(ConstantBuffer::Param
-					{
-						(uint32_t)cbuff.parameters.size(),
-						(uint16_t)param.offset,
-					});
-
-					// TODO: This is a mess... need to think out exactly how
-					// EffectParameters are gatheed and shared between constant buffers.
+					// Add this parameter to the cbuffer and the
+					// effect code will sort things out from here.
 					cbuff.parameters.push_back(param);
-					shader.parameters.push_back(param);
 				}
 			}
 		}
@@ -456,9 +447,8 @@ bool DirectX12ShaderProfile::Compile(
 			info.name = DeslangIdentifier(tex.second.Name);
 			info.texture_slot = tex.second.BindPoint;
 			info.sampler_slot = samplers[info.texture_slot].BindPoint;
-			info.param_index = shader.parameters.size();
 
-			EffectParameter param;
+			EffectParameter& param = info.param;
 			param.name = info.name;
 			param.class_ = EffectParameterClass::Object;
 			param.rows = param.columns = param.offset = 0;
@@ -494,9 +484,6 @@ bool DirectX12ShaderProfile::Compile(
 				samplerMaxSlot = info.sampler_slot;
 
 			shader.samplers.push_back(info);
-
-			// Add the parameter to the shader.
-			shader.parameters.push_back(param);
 		}
     }
 

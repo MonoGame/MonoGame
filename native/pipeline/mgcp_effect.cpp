@@ -48,6 +48,7 @@ private:
 	bool ParseShaderState(simplecpp::Token*& tok, ShaderState& shader);
 
 	size_t AddConstantBuffer(ConstantBuffer& cb);
+	int FindOrAddParameter(const EffectParameter& p);
 
 	void WriteConstantBuffer(memstream& stream, ConstantBuffer& cb);
 	void WriteAnnotations(memstream& writer);
@@ -725,11 +726,36 @@ size_t EffectCompilerState::AddConstantBuffer(ConstantBuffer& cb)
 	return cbuffers.size() - 1;
 }
 
+int EffectCompilerState::FindOrAddParameter(const EffectParameter& p)
+{
+	for (size_t i = 0; i < parameters.size(); i++)
+	{
+		const EffectParameter& o = parameters[i];
+		if (o.name != p.name)
+			continue;
+
+		if (o.class_ != p.class_ || o.type != p.type ||
+			o.rows != p.rows || o.columns != p.columns ||
+			o.elements.size() != p.elements.size())
+			return -1;
+
+		return (int)i;
+	}
+
+	EffectParameter added = p;
+	auto found = default_values.find(added.name);
+	if (found != default_values.end())
+		added.data = found->second;
+
+	parameters.push_back(added);
+	return (int)parameters.size() - 1;
+}
+
 bool EffectCompilerState::Compile(const std::string& filename)
 {
 	int errors = 0;
 
-	// Process each unique shader.
+	// Compile each unique shader.
 	for (Shader& s : shaders)
 	{
 		// Are we building for debug?
@@ -743,60 +769,49 @@ bool EffectCompilerState::Compile(const std::string& filename)
 			errors++;
 	}
 
-	// Merge the stage states.
+	// TODO: We should preload the effect parameters from
+	// the state from Slang so we pick up parameters that could
+	// be optimized out by the platform shader compilers.
+		
+	// Now we link all the shaders together into a single set
+	// of effect parameters and constant buffers.
 	for (Shader& s : shaders)
 	{
-		// Merge all the constant buffers.
+		// One at a time add each parameter from each constant
+		// buffer to the effect... then the constant buffer itself.
 		for (ConstantBuffer& cb : s.cbuffers)
 		{
-			size_t index = AddConstantBuffer(cb);
-			s.cbuffer_index.push_back(index);
+			cb.params.clear();
 
-			for (EffectParameter& p : cb.parameters)
+			for (const EffectParameter& p : cb.parameters)
 			{
-				// This is very hackey!
-				bool add = true;
-				for (EffectParameter& o : parameters)
+				int index = FindOrAddParameter(p);
+				if (index < 0)
 				{
-					if (o.name == p.name)
-					{
-						add = false;
-						break;
-					}
+					// I don't think this could ever happen.
+					log.error("Parameter '", p.name, "' is declared with different types in different shaders.");
+					errors++;
+					continue;
 				}
-
-				if (add)
-				{
-					auto found = default_values.find(p.name);
-					if (found != default_values.end())
-						p.data = found->second;
-
-					parameters.push_back(p);
-				}
+				cb.params.push_back({ (uint32_t)index, (uint16_t)p.offset });
 			}
+
+			size_t cindex = AddConstantBuffer(cb);
+			s.cbuffer_index.push_back((uint8_t)cindex);
 		}
 
-		for (EffectParameter& p : s.parameters)
+		// Add each sampler/texture combination to the effect parameters
+		// and store the final parameter index for this sampler.
+		for (SamplerInfo& sampler : s.samplers)
 		{
-			// This is very hackey!
-			bool add = true;
-			for (EffectParameter& o : parameters)
+			int index = FindOrAddParameter(sampler.param);
+			if (index < 0 || index > 255)
 			{
-				if (o.name == p.name)
-				{
-					add = false;
-					break;
-				}
-			}
-
-			if (add)
-			{
-				auto found = default_values.find(p.name);
-				if (found != default_values.end())
-					p.data = found->second;
-
-				parameters.push_back(p);
-			}
+				log.error("Texture parameter '", sampler.param.name, "' didn't match types!");
+				errors++;
+				continue;
+			}			
+			sampler.param_index = (uint8_t)index;
 		}
 	}
 

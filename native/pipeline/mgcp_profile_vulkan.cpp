@@ -140,9 +140,6 @@ bool VulkanShaderProfile::Compile(
 	arguments.push_back(L"-fvk-t-shift"); arguments.push_back(L"32"); arguments.push_back(L"all");
 	arguments.push_back(L"-fvk-s-shift"); arguments.push_back(L"32"); arguments.push_back(L"all");
 
-	// Pack matrix data in column-major order.
-	//arguments.push_back(L"-Zpc");
-
 	// Enable debug vs release build features.
 	if (shader.debug)
 	{
@@ -284,14 +281,14 @@ bool VulkanShaderProfile::Compile(
 	uint32_t textureTypes[16] = { 0 };
 	std::vector<VkDescriptorSetLayoutBinding> sbindings;
 	{
+		// Helper to free reflection state.
 		class Module : public SpvReflectShaderModule
 		{
 		public:
 			Module() {};
 			~Module() { spvReflectDestroyShaderModule(this); }
-		};
+		} module;
 
-		Module module;
 		SpvReflectResult res = spvReflectCreateShaderModule(
 			reflect_binary.size(),
 			reflect_binary.data(),
@@ -440,6 +437,7 @@ bool VulkanShaderProfile::Compile(
 
 			shader.cbuffers.push_back(ConstantBuffer());
 			ConstantBuffer& cbuff = *(shader.cbuffers.end() - 1);
+
 			cbuff.reg = binding->binding;
 			cbuff.name = binding->name;
 			cbuff.size = binding->block.padded_size;
@@ -468,6 +466,8 @@ bool VulkanShaderProfile::Compile(
 				{
 					if (strcmp(var->type_description->struct_member_name, binding->name) == 0)
 					{
+						// This is a Slang wrapper struct around the members of this
+						// constant buffer... so restart from the struct itself.
 						m = 0;
 						member_cout = var->member_count;
 						members = var->members;
@@ -533,33 +533,12 @@ bool VulkanShaderProfile::Compile(
 						param.elements.push_back(mparam);
 				}
 				
-				/*
-				//case D3D_SVC_OBJECT
-					//param.class_ = EffectParameterClass::Object;
-					//break;
-				case D3D_SVC_INTERFACE_CLASS:
-					log.error("DXC Unsupported class D3D_SVC_INTERFACE_CLASS");
-					continue;
-				case D3D_SVC_INTERFACE_POINTER:
-					log.error("DXC Unsupported class D3D_SVC_INTERFACE_POINTER");
-					continue;
-				*/
-
 				// Store the default value here.
 				param.data.resize(param.rows * param.columns * 4, 0);
 
-				// This is for runtime use in assigning effect parameter
-				// values into the constant buffer.
-				cbuff.params.push_back(ConstantBuffer::Param
-					{
-						(uint32_t)cbuff.parameters.size(),
-						(uint16_t)param.offset,
-					});
-
-				// TODO: This is a mess... need to think out exactly how
-				// EffectParameters are gatheed and shared between constant buffers.
+				// Add this parameter to the cbuffer and the
+				// effect code will sort things out from here.
 				cbuff.parameters.push_back(param);
-				shader.parameters.push_back(param);
 
 				m++;
 			}
@@ -587,7 +566,6 @@ bool VulkanShaderProfile::Compile(
 			info.name = DeslangIdentifier(tex.second->name);
 			info.texture_slot = tex.second->binding - SlotOffset;
 			info.sampler_slot = samplers[tex.second->binding]->binding - SlotOffset;
-			info.param_index = shader.parameters.size();
 
 			VkDescriptorSetLayoutBinding sbind;
 			sbind.descriptorCount = 1;
@@ -620,7 +598,7 @@ bool VulkanShaderProfile::Compile(
 			textureSlots |= 1ul << info.texture_slot;
 			samplerSlots |= 1ul << info.sampler_slot;
 
-			EffectParameter param;
+			EffectParameter& param = info.param;
 			param.name = info.name;
 			param.class_ = EffectParameterClass::Object;
 			param.rows = param.columns = param.offset = 0;
@@ -654,9 +632,6 @@ bool VulkanShaderProfile::Compile(
 			}
 
 			shader.samplers.push_back(info);
-
-			// Add the parameter to the shader.
-			shader.parameters.push_back(param);
 		}
 	}
 

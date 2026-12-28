@@ -71,21 +71,6 @@ public:
 	float MipMapLevelOfDetailBias;
 };
 
-
-class SamplerInfo
-{
-public:
-	std::string name;
-
-	SamplerType type = SamplerType::Sampler2D;
-	uint8_t param_index = 0;
-	uint8_t sampler_slot = 0;
-	uint8_t texture_slot = 0;
-
-	SamplerState* state = nullptr;
-};
-
-
 class ShaderState
 {
 public:
@@ -205,6 +190,22 @@ public:
 	uint32_t offset;
 };
 
+class SamplerInfo
+{
+public:
+	std::string name;
+
+	SamplerType type = SamplerType::Sampler2D;
+	uint8_t sampler_slot = 0;
+	uint8_t texture_slot = 0;
+
+	EffectParameter param;
+
+	SamplerState* state = nullptr;
+
+	uint8_t param_index = -1;
+};
+
 class ConstantBuffer
 {
 public:
@@ -241,7 +242,7 @@ public:
 			const EffectParameter& p1 = parameters[i];
 			const EffectParameter& p2 = other.parameters[i];
 
-			// Check the importaint bits.
+			// Check the important bits.
 			if (p1.name != p2.name ||
 				p1.rows != p2.rows ||
 				p1.columns != p2.columns ||
@@ -273,14 +274,13 @@ public:
 	bool debug;
 	std::string debug_symbol_path;
 
-	std::vector<ConstantBuffer> cbuffers;
-
 	std::vector<uint8_t> binary;
-
-	std::vector<uint8_t> cbuffer_index;
 
 	std::vector<EffectParameter> parameters;
 	std::vector<InputAttribute> attributes;
 	std::vector<SamplerInfo> samplers;
+	std::vector<ConstantBuffer> cbuffers;
+
+	std::vector<uint8_t> cbuffer_index;
 };
 
