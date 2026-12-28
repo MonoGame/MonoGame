@@ -78,6 +78,8 @@ namespace Microsoft.Xna.Framework.Audio
         private readonly object _deviceChangeLock = new object();
         private bool _supportsDisconnectExt;
         private bool _supportsReopenDeviceExt;
+        private const long ReopenRetryIntervalMs = 1000;
+        private long _nextReopenAttemptTick;
 #endif
 #if DESKTOPGL || ANGLE
 
@@ -153,10 +155,26 @@ namespace Microsoft.Xna.Framework.Audio
             // Check if the current device has been disconnected (unplugged)
             bool isDisconnected = _supportsDisconnectExt && CheckDeviceDisconnected();
 
-            if (isChangeRequested || isDisconnected)
+            if (!isChangeRequested && !isDisconnected)
+                return;
+
+            // Don't retry every frame if the device can't be reopened.
+            var now = Environment.TickCount64;
+            if (now < _nextReopenAttemptTick)
             {
-                ReopenDefaultDevice();
+                // Keep a pending change request for the next attempt.
+                if (isChangeRequested)
+                {
+                    lock (_deviceChangeLock)
+                    {
+                        _deviceChangeRequested = true;
+                    }
+                }
+
+                return;
             }
+
+            _nextReopenAttemptTick = ReopenDefaultDevice() ? 0 : now + ReopenRetryIntervalMs;
         }
 
         /// <summary>
@@ -183,10 +201,11 @@ namespace Microsoft.Xna.Framework.Audio
         /// <summary>
         /// Reopens the audio device using the current system default.
         /// </summary>
-        private void ReopenDefaultDevice()
+        /// <returns>True if the device was reopened.</returns>
+        private bool ReopenDefaultDevice()
         {
             if (!_supportsReopenDeviceExt || _device == IntPtr.Zero)
-                return;
+                return false;
             
             try
             {
@@ -200,10 +219,13 @@ namespace Microsoft.Xna.Framework.Audio
                     // The audio will continue using the old device
                     System.Diagnostics.Debug.WriteLine("Failed to reopen OpenAL device with new default");
                 }
+
+                return success;
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"Exception reopening OpenAL device: {ex.Message}");
+                return false;
             }
         }
 
