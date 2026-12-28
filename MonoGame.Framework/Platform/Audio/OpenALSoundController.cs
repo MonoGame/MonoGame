@@ -78,7 +78,6 @@ namespace Microsoft.Xna.Framework.Audio
         private readonly object _deviceChangeLock = new object();
         private bool _supportsDisconnectExt;
         private bool _supportsReopenDeviceExt;
-        private string _lastDefaultPlaybackDevice;
 #endif
 #if DESKTOPGL || ANGLE
 
@@ -152,46 +151,11 @@ namespace Microsoft.Xna.Framework.Audio
             }
 
             // Check if the current device has been disconnected (unplugged)
-            bool isDefaultChanged = HasDefaultPlaybackDeviceChanged();
             bool isDisconnected = _supportsDisconnectExt && CheckDeviceDisconnected();
 
-            if (isChangeRequested || isDefaultChanged || isDisconnected)
+            if (isChangeRequested || isDisconnected)
             {
                 ReopenDefaultDevice();
-            }
-        }
-
-        private bool HasDefaultPlaybackDeviceChanged()
-        {
-            var currentDeviceName = GetDefaultPlaybackDeviceName();
-            if (string.IsNullOrEmpty(currentDeviceName))
-                return false;
-
-            if (string.IsNullOrEmpty(_lastDefaultPlaybackDevice))
-            {
-                _lastDefaultPlaybackDevice = currentDeviceName;
-                return false;
-            }
-
-            if (!string.Equals(_lastDefaultPlaybackDevice, currentDeviceName, StringComparison.Ordinal))
-            {
-                _lastDefaultPlaybackDevice = currentDeviceName;
-                return true;
-            }
-
-            return false;
-        }
-
-        private string GetDefaultPlaybackDeviceName()
-        {
-            try
-            {
-                // ALC_DEFAULT_DEVICE_SPECIFIER = 0x1004
-                return Alc.GetString(IntPtr.Zero, (AlcGetString)0x1004);
-            }
-            catch
-            {
-                return null;
             }
         }
 
@@ -230,11 +194,7 @@ namespace Microsoft.Xna.Framework.Audio
                 // Pass empty attribute array to maintain current settings
                 bool success = Alc.ReopenDevice(_device, null, Array.Empty<int>());
 
-                if (success)
-                {
-                    _lastDefaultPlaybackDevice = GetDefaultPlaybackDeviceName();
-                }
-                else
+                if (!success)
                 {
                     // If reopening fails, log but don't crash
                     // The audio will continue using the old device
@@ -254,7 +214,6 @@ namespace Microsoft.Xna.Framework.Audio
         {
             _supportsDisconnectExt = Alc.IsExtensionPresent(_device, "ALC_EXT_disconnect");
             _supportsReopenDeviceExt = Alc.IsExtensionPresent(_device, "ALC_SOFT_reopen_device");
-            _lastDefaultPlaybackDevice = GetDefaultPlaybackDeviceName();
 
             if (!Alc.TryLoadDeviceChangeFunctions())
             {
