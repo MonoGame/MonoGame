@@ -610,12 +610,14 @@ namespace MonoGame.OpenAL
         internal delegate int AlcEventIsSupportedDelegate(int eventType, int deviceType);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        internal delegate bool AlcEventControlDelegate(int count, int[] events, bool enable);
+        [return: MarshalAs(UnmanagedType.U1)]
+        internal delegate bool AlcEventControlDelegate(int count, int[] events, [MarshalAs(UnmanagedType.U1)] bool enable);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         internal delegate void AlcEventCallbackDelegate(AlcEventCallback callback, IntPtr userParam);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.U1)]
         internal delegate bool AlcReopenDeviceDelegate(IntPtr device, string deviceName, int[] attribs);
 
         internal static AlcEventIsSupportedDelegate EventIsSupported;
