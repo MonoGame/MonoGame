@@ -13,117 +13,11 @@
 #include <string>
 #include <map>
 
-#ifdef _WIN32
-#include <combaseapi.h>
-#endif
+#include "dxc.h"
 
-// Stuff for COM light DXC API.
-#ifndef STDMETHODCALLTYPE
-#define STDMETHODCALLTYPE
-#endif
-#ifndef STDMETHODVCALLTYPE
-#define STDMETHODVCALLTYPE
-#endif
-#ifndef STDAPICALLTYPE
-#define STDAPICALLTYPE
-#endif
-#ifndef Interface
-#define Interface struct
-#endif
-
-#include <dxcapi_static.h>
-#include <d3d12shader_static.h>
-
-
-template <typename T>
-class DxcPtr
-{
-private:
-	T* _ptr;
-
-public:
-	DxcPtr() noexcept
-	{
-		_ptr = nullptr;
-	}
-
-	DxcPtr(T* ptr) noexcept
-	{
-		_ptr = ptr;
-	}
-
-	DxcPtr(const DxcPtr& p) = delete;
-	DxcPtr& operator=(const DxcPtr&) = delete;
-
-	~DxcPtr()
-	{
-		if (_ptr)
-			_ptr->Release();
-	}
-
-	operator T*() noexcept
-	{
-		return _ptr;
-	}
-
-	T* operator ->() noexcept
-	{
-		return _ptr;
-	}
-
-	operator T**() noexcept
-	{
-		return &_ptr;
-	}
-
-	operator bool () noexcept
-	{
-		return _ptr != nullptr;
-	}
-
-
-	// Called from COM calls that will assign a new ptr.
-	T** ppv()
-	{
-		// Release first.
-		if (_ptr)
-			_ptr->Release();
-
-		return &_ptr;
-	}
-
-	DxcPtr& operator=(T* ptr)
-	{
-		if (_ptr)
-			_ptr->Release();
-		_ptr = ptr;
-	}
-
-	bool operator == (std::nullptr_t) noexcept
-	{
-		return _ptr == nullptr;
-	}
-
-	bool operator != (std::nullptr_t) noexcept
-	{
-		return _ptr != nullptr;
-	}
-};
 
 class DirectX12ShaderProfile : public ShaderProfile
 {
-protected:
-	bool _initialized = false;
-
-	// TODO: These should be thread static
-	// so the same thread/worker can reuse them
-	// enabling a multithreaded shader compiler/pipeline.
-	DxcPtr<IDxcUtils> _utils;
-	DxcPtr<IDxcCompiler3> _compiler;
-	DxcPtr<IDxcContainerBuilder> _builder;
-
-	bool Initialize();
-
 public:
 
 	DirectX12ShaderProfile() {}
@@ -156,32 +50,6 @@ public:
 
 REGISTER_SHADER_PROFILE(DirectX12ShaderProfile);
 
-
-bool DirectX12ShaderProfile::Initialize()
-{
-	if (_initialized)
-		return true;
-
-	// Initialze the shared parts of DXC once.
-
-	HRESULT hr;
-
-	hr = DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(_utils.ppv()));
-	if (FAILED(hr))
-		return false;
-
-	hr = DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(_compiler.ppv()));
-	if (FAILED(hr))
-		return false;
-
-	DxcCreateInstance(CLSID_DxcContainerBuilder, IID_PPV_ARGS(_builder.ppv()));
-	if (FAILED(hr))
-		return false;
-	
-	_initialized = true;
-	return true;
-}
-
 DirectX12ShaderProfile::~DirectX12ShaderProfile()
 {
 }
@@ -199,7 +67,7 @@ bool DirectX12ShaderProfile::Compile(
 	Shader& shader,
 	PipelineLogger& log)
 {
-	if (!Initialize())
+	if (!Dxc::IsOk())
 	{
 		log.error("Failed to initialize DXC.");
 		return false;
@@ -290,7 +158,7 @@ bool DirectX12ShaderProfile::Compile(
 
 	// Compile the shader and gather relection info.
 	DxcPtr<IDxcResult> result;
-	hr = _compiler->Compile(
+	hr = Dxc::Compiler()->Compile(
 		&source_buffer,
 		arguments.data(),
 		static_cast<UINT32>(arguments.size()),
@@ -361,7 +229,7 @@ bool DirectX12ShaderProfile::Compile(
 		data.Encoding = 0;
 
 		DxcPtr<ID3D12ShaderReflection> reflection;
-		hr = _utils->CreateReflection(&data, IID_PPV_ARGS(reflection.ppv()));
+		hr = Dxc::Utils()->CreateReflection(&data, IID_PPV_ARGS(reflection.ppv()));
 		if (FAILED(hr))
 		{
 			log.error("DXC CreateReflection failed: ", hr);

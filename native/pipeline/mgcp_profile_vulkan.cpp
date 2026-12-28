@@ -15,114 +15,13 @@
 #include <string>
 #include <map>
 
-#ifdef _WIN32
-#include <combaseapi.h>
-#endif
-
-// Stuff for COM light DXC API.
-#ifndef STDMETHODCALLTYPE
-#define STDMETHODCALLTYPE
-#endif
-#ifndef STDMETHODVCALLTYPE
-#define STDMETHODVCALLTYPE
-#endif
-#ifndef STDAPICALLTYPE
-#define STDAPICALLTYPE
-#endif
-#ifndef Interface
-#define Interface struct
-#endif
-
-#include <dxcapi_static.h>
+#include "dxc.h"
 
 #include <spirv_reflect.h>
 
 
-template <typename T>
-class DxcPtr
-{
-private:
-	T* _ptr;
-
-public:
-	DxcPtr() noexcept
-	{
-		_ptr = nullptr;
-	}
-
-	DxcPtr(T* ptr) noexcept
-	{
-		_ptr = ptr;
-	}
-
-	DxcPtr(const DxcPtr& p) = delete;
-	DxcPtr& operator=(const DxcPtr&) = delete;
-
-	~DxcPtr()
-	{
-		if (_ptr)
-			_ptr->Release();
-	}
-
-	operator T*() noexcept
-	{
-		return _ptr;
-	}
-
-	T* operator ->() noexcept
-	{
-		return _ptr;
-	}
-
-	operator T**() noexcept
-	{
-		return &_ptr;
-	}
-
-	operator bool () noexcept
-	{
-		return _ptr != nullptr;
-	}
-
-
-	// Called from COM calls that will assign a new ptr.
-	T** ppv()
-	{
-		// Release first.
-		if (_ptr)
-			_ptr->Release();
-
-		return &_ptr;
-	}
-
-	DxcPtr& operator=(T* ptr)
-	{
-		if (_ptr)
-			_ptr->Release();
-		_ptr = ptr;
-	}
-
-	bool operator == (std::nullptr_t) noexcept
-	{
-		return _ptr == nullptr;
-	}
-
-	bool operator != (std::nullptr_t) noexcept
-	{
-		return _ptr != nullptr;
-	}
-};
-
 class VulkanShaderProfile : public ShaderProfile
 {
-protected:
-	bool _initialized = false;
-	DxcPtr<IDxcUtils> _utils;
-	DxcPtr<IDxcCompiler3> _compiler;
-	DxcPtr<IDxcContainerBuilder> _builder;
-
-	bool Initialize();
-
 public:
 
 	VulkanShaderProfile() {}
@@ -153,32 +52,6 @@ public:
 
 REGISTER_SHADER_PROFILE(VulkanShaderProfile);
 
-
-bool VulkanShaderProfile::Initialize()
-{
-	if (_initialized)
-		return true;
-
-	// Initialze the shared parts of DXC once.
-
-	HRESULT hr;
-
-	hr = DxcCreateInstance(CLSID_DxcUtils, IID_PPV_ARGS(_utils.ppv()));
-	if (FAILED(hr))
-		return false;
-
-	hr = DxcCreateInstance(CLSID_DxcCompiler, IID_PPV_ARGS(_compiler.ppv()));
-	if (FAILED(hr))
-		return false;
-
-	DxcCreateInstance(CLSID_DxcContainerBuilder, IID_PPV_ARGS(_builder.ppv()));
-	if (FAILED(hr))
-		return false;
-	
-	_initialized = true;
-	return true;
-}
-
 VulkanShaderProfile::~VulkanShaderProfile()
 {
 }
@@ -196,7 +69,7 @@ bool VulkanShaderProfile::Compile(
 	Shader& shader,
 	PipelineLogger& log)
 {
-	if (!Initialize())
+	if (!Dxc::IsOk())
 	{
 		log.error("Failed to initialize DXC.");
 		return false;
@@ -303,7 +176,7 @@ bool VulkanShaderProfile::Compile(
 
 	// Compile the shader once to get the runtime binary.
 	{
-		hr = _compiler->Compile(
+		hr = Dxc::Compiler()->Compile(
 			&source_buffer,
 			arguments.data(),
 			static_cast<UINT32>(arguments.size()),
@@ -361,7 +234,7 @@ bool VulkanShaderProfile::Compile(
 		arguments.push_back(L"-fspv-reflect");
 
 		// Compile the shader and gather relection info.
-		hr = _compiler->Compile(
+		hr = Dxc::Compiler()->Compile(
 			&source_buffer,
 			arguments.data(),
 			static_cast<UINT32>(arguments.size()),
