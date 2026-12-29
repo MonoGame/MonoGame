@@ -78,8 +78,8 @@
 	</ItemGroup>
 
 	<!--
-		We build Pipeline.csproj with NativePass=true which compiles and
-		places it in the artifacts path, then runs the ctype generator,
+		We build Pipeline.csproj with NativePass=true which builds the C# code
+		and places the dll in the artifacts path, then runs the ctype generator,
 		and then builds the native mgpipeline library.
 	-->
 	<Target
@@ -91,19 +91,17 @@
 		<MSBuild
 			Projects="$(MSBuildThisFileDirectory)MonoGame.Framework.Content.Pipeline.csproj"
 			Properties="NativePass=True;BuildProjectReferences=false"
+			Targets="Build;RunCTypesGenerator;BuildMGCPW;BuildMGCPU"
 			RemoveProperties="DisableMonoGameToolAssets" />
 	</Target>
-
-	<!-- Generate the ctypes needed by the native pipeline -->
+	
+	<!-- Imported during PipelinePreCompile to generate the ctypes headers needed by the native pipeline. -->
 	<Import
 			Project="$(MSBuildThisFileDirectory)..\Tools\MonoGame.Generator.CTypes\Generate.targets"
 			Condition="'$(NativePass)' == 'True'"  />
 
-	<!-- Build the Windows x64/ARM64 native mgpipeline library -->
-	<Target
-		Name="BuildMGCPW"
-		Condition="'$(NativePass)' == 'True' and '$(MG_WinX64)' == 'True'"
-		AfterTargets="RunCTypesGenerator">
+	<!-- Called from PipelinePreCompile to build the Windows x64/ARM64 native mgpipeline library. -->
+	<Target Name="BuildMGCPW" Condition="'$(MG_WinX64)' == 'True'">
 	  
 		<Exec
 			Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe"
@@ -128,12 +126,9 @@
 			Condition="'$(MG_WinArm64)' == 'True'" />
 
 	</Target>
-
-	<!-- Build the MacOS or Linux x64/ARM64 native mgpipeline library -->
-	<Target
-		Name="BuildMGCPU"
-		Condition="'$(NativePass)' == 'True' and ('$(MG_MacOS)' == 'True' or '$(MG_Linux)' == 'True')"
-		AfterTargets="RunCTypesGenerator">
+	
+	<!-- Called from PipelinePreCompile to build the MacOS or Linux x64/ARM64 native mgpipeline library. -->
+	<Target Name="BuildMGCPU" Condition="'$(MG_MacOS)' == 'True' or '$(MG_Linux)' == 'True'">
 
 		<!-- We build for the host architecture (no cross-compilation) -->
 		<Exec Command="premake5 --mg-arch=$(MG_Arch) gmake" WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" />
