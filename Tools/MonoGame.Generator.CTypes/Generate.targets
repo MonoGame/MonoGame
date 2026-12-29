@@ -25,7 +25,6 @@
 	<Target Name="RunCTypesGenerator"
 			DependsOnTargets="CoreCompile;CopyFilesToOutputDirectory"
 			AfterTargets="CopyFilesToOutputDirectory"
-			BeforeTargets="BuildMGCPW;BuildMGCPU"
 			Inputs="$(CTypesInputDll);$(_CTypesDll)"
 			Outputs="@(_CTypesOutputs);$(_CTypesManifest)">
 

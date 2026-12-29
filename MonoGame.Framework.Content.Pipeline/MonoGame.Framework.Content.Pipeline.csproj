@@ -18,14 +18,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <CTypesOutput>$(MSBuildThisFileDirectory)..\native\pipeline\include</CTypesOutput>
-    <CTypesInputDll>$(MSBuildThisFileDirectory)..\Artifacts\MonoGame.Framework.Content.Pipeline\$(Configuration)\MonoGame.Framework.Content.Pipeline.dll</CTypesInputDll>
-    <CTypesNamespace>MonoGame.Framework.Content.Pipeline.Interop.</CTypesNamespace>
-	<MG_WinX64 Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT'">True</MG_WinX64>
-    <MG_WinARM64 Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT' and '$(BuildingInsideVisualStudio)' != 'True'">True</MG_WinARM64>
-    <MG_MacOS Condition="'$(DisableNativeBuild)' != 'True' and $([MSBuild]::IsOSPlatform('OSX'))">True</MG_MacOS>
-    <MG_LinuxX64 Condition="'$(DisableNativeBuild)' != 'True' and $([MSBuild]::IsOSPlatform('Linux')) and '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' != 'Arm64'">True</MG_LinuxX64>
-    <MG_LinuxARM64 Condition="'$(DisableNativeBuild)' != 'True' and $([MSBuild]::IsOSPlatform('Linux')) and '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">True</MG_LinuxARM64>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -88,50 +80,7 @@
     <PackageReference Include="System.CommandLine" Version="2.0.16" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
-
-  <ItemGroup>
-    <!-- Windows x64 -->
-    <Content Include="..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll"
-			 Condition="('$(MG_WinX64)' == 'True' and '$(HeaderPass)' != 'True') or Exists('..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll')"
-			 Visible="false">
-      <Link>runtimes\win-x64\native\mgpipeline.dll</Link>
-      <PackagePath>runtimes\win-x64\native</PackagePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <!-- Windows arm64 -->
-    <Content Include="..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll"
-			 Condition="('$(MG_WinARM64)' == 'True' and '$(HeaderPass)' != 'True') or Exists('..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll')"
-			 Visible="false">
-      <Link>runtimes\win-arm64\native\mgpipeline.dll</Link>
-      <PackagePath>runtimes\win-arm64\native</PackagePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <!-- Linux x64 -->
-    <Content Include="..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so"
-			 Condition="('$(MG_LinuxX64)' == 'True' and '$(HeaderPass)' != 'True') or Exists('..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so')"
-			 Visible="false">
-       <Link>runtimes\linux-x64\native\libmgpipeline.so</Link>
-      <PackagePath>runtimes\linux-x64\native</PackagePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <!-- Linux arm64 -->
-    <Content Include="..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so"
-			 Condition="('$(MG_LinuxARM64)' == 'True' and '$(HeaderPass)' != 'True') or Exists('..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so')"
-			 Visible="false">
-      <Link>runtimes\linux-arm64\native\libmgpipeline.so</Link>
-      <PackagePath>runtimes\linux-arm64\native</PackagePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <!-- macOS (universal binary) -->
-    <Content Include="..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib"
-			 Condition="('$(MG_MacOS)' == 'True' and '$(HeaderPass)' != 'True') or Exists('..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib')"
-			 Visible="false">
-      <!-- There is no <Link> here on purpose -->
-      <PackagePath>runtimes\osx\native</PackagePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
-  
+ 
   <Import Project="..\external\CppNet\CppNet.targets" />
 
   <Import Project="..\Switch2\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\Switch2\MonoGame.Framework.Content.Pipeline.targets')" />
@@ -149,47 +98,6 @@
   <Import Project="..\PlayStation5\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation5\MonoGame.Effect.Compiler.targets')" />
   <Import Project="..\GDKX\MonoGame.Effect.Compiler.targets" Condition="exists('..\GDKX\MonoGame.Effect.Compiler.targets')" />
 
-  <!--
-    We trigger a second compile of the current csproj with HeaderPass=true so that
-	it is compiled fully and the ctype generator can run.
-  -->
-  <Target Name="PipelinePreCompile"
-		  BeforeTargets="CoreCompile"
-		  DependsOnTargets="ResolveReferences"
-		  Condition="'$(HeaderPass)' == '' and '$(DesignTimeBuild)' != 'true'">
-	  <MSBuild Projects="MonoGame.Framework.Content.Pipeline.csproj"
-			   Properties="HeaderPass=True;BuildProjectReferences=false"
-			   RemoveProperties="DisableMonoGameToolAssets" />
-  </Target>
-	
-  <!-- Generate the ctypes needed by the native pipeline -->
-  <Import Project="..\Tools\MonoGame.Generator.CTypes\Generate.targets" Condition="'$(HeaderPass)' == 'True'"  />
-  
-  <Target Name="BuildMGCPW"
-		  Condition="'$(HeaderPass)' == 'True' and '$(MG_WinX64)' == 'True'"
-		  AfterTargets="CopyFilesToOutputDirectory">
-	  
-	  <Exec Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true">
-		  <Output TaskParameter="ConsoleOutput" PropertyName="MG_MSBuild" />
-	  </Exec>
-    <!-- Generate Multi-Arch Solution -->
-    <Exec Command="premake5 vs2022" WorkingDirectory="../native/pipeline/" />
-    <!-- Build x64 -->
-    <Exec Command="&quot;$(MG_MSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=x64" WorkingDirectory="../native/pipeline/" />
-    <!-- Build arm64 (cross-compile on same host) when building from CI -->
-    <Exec Command="&quot;$(MG_MSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=ARM64" WorkingDirectory="../native/pipeline/" Condition="'$(MG_WinARM64)' == 'True'" />
-  </Target>
+  <Import Project="mgpipeline.targets" />
 
-  <Target Name="BuildMGCPU"
-		  Condition="'$(HeaderPass)' == 'True' and ('$(MG_MacOS)' == 'True' or '$(MG_LinuxX64)' == 'True' or '$(MG_LinuxARM64)' == 'True')"
-		  AfterTargets="CopyFilesToOutputDirectory">
-    <PropertyGroup>
-      <!-- Linux/macOS: build for the host architecture (no cross-compilation) -->
-      <NativeArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</NativeArch>
-      <NativeArch Condition="'$(NativeArch)' == ''">x64</NativeArch>
-    </PropertyGroup>
-    <Exec Command="premake5 --mg-arch=$(NativeArch) gmake" WorkingDirectory="../native/pipeline/" />
-    <Exec Command="make config=$(Configuration.ToLower())" WorkingDirectory="../native/pipeline/" />
-  </Target>
-	
 </Project>
