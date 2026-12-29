@@ -126,7 +126,7 @@
     <Content Include="..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib"
 			 Condition="('$(MG_MacOS)' == 'True' and '$(HeaderPass)' != 'True') or Exists('..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib')"
 			 Visible="false">
-      <Link>runtimes\osx\native\libmgpipeline.dylib</Link>
+      <!-- There is no <Link> here on purpose -->
       <PackagePath>runtimes\osx\native</PackagePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
