@@ -45,6 +45,7 @@ project.lock.json
 /MonoGame.Framework/MonoGame.Framework.WindowsUniversal.project.lock.json
 artifacts/
 Artifacts/
+msbuild.binlog
 
 # JetBrains Rider
 .idea/
@@ -102,3 +103,6 @@ vsxmake2022
 /native/**/Makefile
 /native/**/*.mgfxo.h
 /native/monogame/build/**/*
+
+# Ctypes tool
+ctypes.manifest
