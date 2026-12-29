@@ -17,7 +17,6 @@ EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "windowsdx", "native\monogame\windowsdx.vcxproj", "{CC33DB03-389E-8F7A-81DC-4020ED856DCF}"
 	ProjectSection(ProjectDependencies) = postProject
 		{56BA741D-6AF1-489B-AB00-338DE11B1D32} = {56BA741D-6AF1-489B-AB00-338DE11B1D32}
-		{74DDD980-D85E-E545-3862-B9ECE3F6FF54} = {74DDD980-D85E-E545-3862-B9ECE3F6FF54}
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonoGame.Tests.WindowsDX12", "Tests\MonoGame.Tests.WindowsDX12.csproj", "{DED1AF6C-E641-F89A-7E42-9A6DD07424A5}"
