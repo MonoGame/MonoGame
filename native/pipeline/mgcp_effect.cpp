@@ -85,6 +85,9 @@ public:
 	std::vector<uint8_t> bytecode;
 	std::string source;
 
+	std::string dependencies;
+	std::string additional_output_files;
+
 	bool Initialize(const MGCP_EffectOptions& options);
 	bool PreProcessEffect(const std::string& filename);
 	bool DeSlangEffect(const std::string& filename);
@@ -554,6 +557,24 @@ bool EffectCompilerState::PreProcessEffect(
 	simplecpp::FileDataCache cache;
 	simplecpp::preprocess(outputTokens, rawTokens, files, cache, dui);
 
+	// Encode the dependencies for returning to C# as
+	// null terminated strings with a double \0 at the end.
+	if (files.size() > 1)
+	{
+		bool first = true;
+		for (const std::string& f : files)
+		{
+			if (first)
+			{
+				first = false;
+				continue;
+			}
+
+			dependencies.append(f);
+			dependencies.append(1, 0);
+		}
+	}
+	
 	// Now parse the samplers and techniques.
 	for (simplecpp::Token* tok = outputTokens.front(); tok; tok = tok->next)
 	{
@@ -766,7 +787,21 @@ bool EffectCompilerState::Compile(const std::string& filename)
 		}
 
 		if (!profile->Compile(filename, s, log))
+		{
 			errors++;
+			continue;
+		}
+
+		// If the compile succeeded then store the
+		// additional output files for cleanup later.
+		if (s.additional_output_files.size() > 0)
+		{
+			for (const std::string& f : s.additional_output_files)
+			{
+				additional_output_files.append(f);
+				additional_output_files.append(1, 0);
+			}
+		}
 	}
 
 	// TODO: We should preload the effect parameters from
@@ -1110,6 +1145,8 @@ int MP_EffectCompiler_Compile(MGCP_EffectOptions& options, MGCP_Effect& out_effe
 	out_effect.Size = 0;
 	out_effect.Version = 0;
 	out_effect.bytecode = nullptr;
+	out_effect.dependencies = nullptr;
+	out_effect.additionalOutputFiles = nullptr;
 
 	EffectCompilerState* effect = new EffectCompilerState();
 	out_effect.handle = effect;
@@ -1165,6 +1202,18 @@ int MP_EffectCompiler_Compile(MGCP_EffectOptions& options, MGCP_Effect& out_effe
 	out_effect.bytecode = effect->bytecode.data();
 	out_effect.Size = effect->bytecode.size();
 	out_effect.Version = effect->Version;
+	if (effect->dependencies.size() > 0)
+	{
+		// Add end of list terminator.
+		effect->dependencies.append(1, 0);
+		out_effect.dependencies = effect->dependencies.data();
+	}
+	if (effect->additional_output_files.size() > 0)
+	{
+		// Add end of list terminator.
+		effect->additional_output_files.append(1, 0);
+		out_effect.additionalOutputFiles = effect->additional_output_files.data();
+	}
 
 	// We may have warnings, so return those too.
 	out_effect.errorsAndWarnings = (void*)log.str();

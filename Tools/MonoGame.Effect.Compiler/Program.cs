@@ -83,15 +83,16 @@ public static class Program
 
             bytecode = effect.GetBytecode();
 
-            /*
-            foreach (var dependency in shaderResult.Dependencies)
+            foreach (var dependency in effect.GetDependencies())
             {
                 var dependencyNativeFilename = ConvertToNative(dependency);
                 Console.WriteLine("Dependency: " + dependencyNativeFilename);
 
                 sourceFiles.Add((dependency, dependencyNativeFilename));
             }
-            */
+
+            // We gather these, but MGFX doesn't do cleanup of old files.
+            var additionalOutputFiles = effect.GetAdditionalOutputFiles();
 
             // Cleanup internal state.
             MGCP.EffectCompiler_Free(ref effect);

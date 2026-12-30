@@ -74,21 +74,13 @@ public class EffectProcessor : ContentProcessor<EffectContent, CompiledEffectCon
 
             bytecode = effect.GetBytecode();
 
-            /*
-            foreach (var dependency in shaderResult.Dependencies)
-            {
-                var dependencyNativeFilename = ConvertToNative(dependency);
-                Console.WriteLine("Dependency: " + dependencyNativeFilename);
+            foreach (var dep in effect.GetDependencies())
+                context.AddDependency(dep);
 
-                sourceFiles.Add((dependency, dependencyNativeFilename));
-            }
-             // TODO: If the effect emits extra output files... like debug files
-            // we need to return those here so we can clean them up later.
-                // If there were any additional output files we register
-                // them so that the cleanup process can manage them.
-                foreach (var outfile in shaderResult.AdditionalOutputFiles)
-                    context.AddOutputFile(outfile);          
-            */
+            // If there were any additional output files we register
+            // them so that the cleanup process can manage them.
+            foreach (var outfile in effect.GetAdditionalOutputFiles())
+                context.AddOutputFile(outfile);
 
             // Cleanup internal state.
             MGCP.EffectCompiler_Free(ref effect);

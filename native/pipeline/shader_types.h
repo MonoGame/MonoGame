@@ -274,6 +274,8 @@ public:
 	bool debug;
 	std::string debug_symbol_path;
 
+	std::vector<std::string> additional_output_files;
+
 	std::vector<uint8_t> binary;
 
 	std::vector<EffectParameter> parameters;

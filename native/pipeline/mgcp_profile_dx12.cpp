@@ -119,15 +119,21 @@ bool DirectX12ShaderProfile::Compile(
 	{
 		arguments.push_back(L"-Zi");
 
-		std::string debug_path = "\"";
+		std::string debug_path;
 		debug_path += shader.debug_symbol_path;
 		debug_path += "\\";
 		debug_path += get_filename_without_extension(filename);
 		debug_path += "_";
 		debug_path += shader.entrypoint;
 		debug_path += type_string;
-		debug_path += ".pdb\"";
+		debug_path += ".pdb";
 
+		// Store the debug path for high level
+		// cleanup code to use later.
+		shader.additional_output_files.push_back(debug_path);
+
+		// Quote the string and widen it.
+		debug_path = "\"" + debug_path + "\"";
 		symbol_path = std::wstring(debug_path.begin(), debug_path.end());
 
 		arguments.push_back(L"-Fd"); arguments.push_back(symbol_path.c_str());
