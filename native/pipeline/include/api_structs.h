@@ -25,6 +25,8 @@ struct MGCP_Effect
     void* bytecode;
     void* errorsAndWarnings;
     void* handle;
+    void* dependencies;
+    void* additionalOutputFiles;
 };
 
 struct MGCP_Bitmap
