@@ -94,6 +94,19 @@
 			Targets="Build;RunCTypesGenerator;BuildMGCPW;BuildMGCPU"
 			RemoveProperties="DisableMonoGameToolAssets" />
 	</Target>
+
+	<!-- Support the clean step for the generator -->
+	<Target
+		Name="PipelineClean"
+		AfterTargets="Clean"
+		Condition="'$(NativePass)' == ''">
+
+		<MSBuild
+			Projects="$(MSBuildThisFileDirectory)MonoGame.Framework.Content.Pipeline.csproj"
+			Properties="NativePass=True;BuildProjectReferences=false"
+			Targets="CleanCTypesGenerator"
+			RemoveProperties="DisableMonoGameToolAssets" />		
+	</Target>
 	
 	<!-- Imported during PipelinePreCompile to generate the ctypes headers needed by the native pipeline. -->
 	<Import

@@ -6,24 +6,26 @@
 
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
-	<PropertyGroup>
-		<_CTypesProj>$(MSBuildThisFileDirectory)MonoGame.Generator.CTypes.csproj</_CTypesProj>
-		<_CTypesDll>$(MSBuildThisFileDirectory)bin\Release\net8.0\MonoGame.Generator.CTypes.dll</_CTypesDll>
-		<_CTypesManifest>$(IntermediateOutputPath)ctypes.manifest</_CTypesManifest>
-	</PropertyGroup>
-
 	<ItemGroup>
 		<UpToDateCheckOutput Include="$(CTypesOutput.TrimEnd('\/'))\api_*.h" />
 	</ItemGroup>
+
+	<Target Name="SetupCTypes" BeforeTargets="RunCTypesGenerator;CleanCTypesGenerator">
+		<PropertyGroup>
+			<_CTypesProj>$(MSBuildThisFileDirectory)MonoGame.Generator.CTypes.csproj</_CTypesProj>
+			<_CTypesDll>$(MSBuildThisFileDirectory)bin\Release\net8.0\MonoGame.Generator.CTypes.dll</_CTypesDll>
+			<_CTypesManifest>$(IntermediateOutputPath)ctypes.manifest</_CTypesManifest>
+		</PropertyGroup>
+	</Target>
 	
-	<Target Name="ReadCTypesManifest" BeforeTargets="RunCTypesGenerator">
+	<Target Name="ReadCTypesManifest" BeforeTargets="RunCTypesGenerator" DependsOnTargets="SetupCTypes">
 		<ReadLinesFromFile File="$(_CTypesManifest)" Condition="Exists('$(_CTypesManifest)')">
 			<Output TaskParameter="Lines" ItemName="_CTypesOutputs" />
 		</ReadLinesFromFile>
 	</Target>
 	
 	<Target Name="RunCTypesGenerator"
-			DependsOnTargets="CoreCompile;CopyFilesToOutputDirectory"
+			DependsOnTargets="SetupCTypes;CoreCompile;CopyFilesToOutputDirectory"
 			AfterTargets="CopyFilesToOutputDirectory"
 			Inputs="$(CTypesInputDll);$(_CTypesDll)"
 			Outputs="@(_CTypesOutputs);$(_CTypesManifest)">
@@ -58,7 +60,7 @@
 		
 	</Target>
 
-	<Target Name="CleanCTypesGenerator" AfterTargets="Clean">
+	<Target Name="CleanCTypesGenerator" DependsOnTargets="SetupCTypes" AfterTargets="Clean">
 		<ItemGroup>
 			<_CTypesFilesToDelete Include="$(CTypesOutput)api_*.h" />
 			<_CTypesFilesToDelete Include="$(_CTypesManifest)" />
