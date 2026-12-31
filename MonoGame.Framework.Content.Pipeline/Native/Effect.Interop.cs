@@ -60,6 +60,9 @@ internal unsafe struct MGCP_Effect
     private nint errorsAndWarnings;
     private nint handle;
 
+    private nint dependencies;
+    private nint additionalOutputFiles;
+
     public string? GetErrorsAndWarnings()
     {
         if (errorsAndWarnings == 0)
@@ -76,6 +79,37 @@ internal unsafe struct MGCP_Effect
         var bytecode = new byte[Size];
         Marshal.Copy(this.bytecode, bytecode, 0, Size);
         return bytecode;
+    }
+
+    private static string[] ToStringArray(nint nativeStringList)
+    {
+        if (nativeStringList == 0)
+            return Array.Empty<string>();
+
+        var result = new List<string>();
+
+        unsafe
+        {
+            byte* ptr = (byte*)nativeStringList;
+            while (*ptr != 0)
+            {
+                string str = Marshal.PtrToStringUTF8((nint)ptr) ?? string.Empty;
+                result.Add(str);
+                ptr += str.Length + 1;
+            }
+        }
+
+        return result.ToArray();
+    }
+
+    public string[] GetDependencies()
+    {
+        return ToStringArray(dependencies);
+    }
+
+    public string[] GetAdditionalOutputFiles()
+    {
+        return ToStringArray(additionalOutputFiles);
     }
 }
 
