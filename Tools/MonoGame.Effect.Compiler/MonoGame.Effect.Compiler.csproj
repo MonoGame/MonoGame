@@ -1,76 +1,86 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
-    <RollForward>Major</RollForward>
-    <Description>The MonoGame Framework Effect Compiler (MGFXC) command line tool is used to compile shaders.</Description>
-    <BaseOutputPath>..\..\Artifacts\MonoGame.Effect.Compiler</BaseOutputPath>
-    <PackAsTool>true</PackAsTool>
-    <ToolCommandName>mgfxc</ToolCommandName>
-    <PackageId>dotnet-mgfxc</PackageId>
-    <AppendTargetFrameworkToOutputPath>False</AppendTargetFrameworkToOutputPath>
-    <AssemblyName>mgfxc</AssemblyName>
-    <UseAppHost>true</UseAppHost>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-  </PropertyGroup>
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>net8.0</TargetFramework>
+		<RollForward>Major</RollForward>
+		<Description>The MonoGame Framework Effect Compiler (MGFXC) command line tool is used to compile shaders.</Description>
+		<BaseOutputPath>..\..\Artifacts\MonoGame.Effect.Compiler</BaseOutputPath>
+		<PackAsTool>true</PackAsTool>
+		<ToolCommandName>mgfxc</ToolCommandName>
+		<PackageId>dotnet-mgfxc</PackageId>
+		<AppendTargetFrameworkToOutputPath>False</AppendTargetFrameworkToOutputPath>
+		<AssemblyName>mgfxc</AssemblyName>
+		<UseAppHost>true</UseAppHost>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	</PropertyGroup>
 
-  <PropertyGroup>
-    <!-- NU5100 - NuGet warns if we copy assemblies but don't reference them. -->
-    <!-- NU5118 - NuGet warns if we duplicate include executable. -->
-    <!-- NETSDK1206 - Disable nuget rid complaining. -->
-    <NoWarn>NU5100;NU5118;NETSDK1206</NoWarn>
-  </PropertyGroup>
+	<PropertyGroup>
+		<!-- NU5100 - NuGet warns if we copy assemblies but don't reference them. -->
+		<!-- NU5118 - NuGet warns if we duplicate include executable. -->
+		<!-- NETSDK1206 - Disable nuget rid complaining. -->
+		<NoWarn>NU5100;NU5118;NETSDK1206</NoWarn>
+	</PropertyGroup>
 
-  <!-- Make sure we link the native mgpipeline dynamic library. -->
-  <Import Project="..\..\MonoGame.Framework.Content.Pipeline\mgpipeline.targets" />
+	<!-- Make sure we link the native mgpipeline dynamic library. -->
+	<Import Project="..\..\MonoGame.Framework.Content.Pipeline\mgpipeline.targets" />
 
-  <ItemGroup>
-    <None Remove="mgfxc_wine_setup.sh" />
-  </ItemGroup>
+	<ItemGroup>
+		<None Remove="mgfxc_wine_setup.sh" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\ExternalTool.cs" />
-    <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\LoadedTypeCollection.cs">
-      <Link>LoadedTypeCollection.cs</Link>
-    </Compile>
-    <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\TargetPlatform.cs">
-      <Link>TargetPlatform.cs</Link>
-    </Compile>
-	  <Compile Include="..\..\MonoGame.Framework\Platform\Native\MGHandleAttribute.cs">
-		  <Link>MGHandleAttribute.cs</Link>
-	  </Compile>
-	  <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\Native\Effect.Interop.cs">
-		  <Link>Effect.Interop.cs</Link>
-	  </Compile>
-	  <Compile Include="..\..\MonoGame.Framework.Content.Pipeline\Native\PipelineResolver.cs">
-		  <Link>PipelineResolver.cs</Link>
-	  </Compile>
-  </ItemGroup>
+	<ItemGroup>
+		<Compile Include="..\..\MonoGame.Framework.Content.Pipeline\ExternalTool.cs" />
+		<Compile Include="..\..\MonoGame.Framework.Content.Pipeline\LoadedTypeCollection.cs">
+			<Link>LoadedTypeCollection.cs</Link>
+		</Compile>
+		<Compile Include="..\..\MonoGame.Framework.Content.Pipeline\TargetPlatform.cs">
+			<Link>TargetPlatform.cs</Link>
+		</Compile>
+		<Compile Include="..\..\MonoGame.Framework\Platform\Native\MGHandleAttribute.cs">
+			<Link>MGHandleAttribute.cs</Link>
+		</Compile>
+		<Compile Include="..\..\MonoGame.Framework.Content.Pipeline\Native\Effect.Interop.cs">
+			<Link>Effect.Interop.cs</Link>
+		</Compile>
+		<Compile Include="..\..\MonoGame.Framework.Content.Pipeline\Native\PipelineResolver.cs">
+			<Link>PipelineResolver.cs</Link>
+		</Compile>
+	</ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\..\MonoGame.Framework\MonoGame.Framework.Native.csproj">
-      <IncludeAssets>compile</IncludeAssets>
-    </ProjectReference>
-  </ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\..\MonoGame.Framework\MonoGame.Framework.Native.csproj">
+			<IncludeAssets>compile</IncludeAssets>
+		</ProjectReference>
+	</ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="MonoGame.Library.MojoShader" Version="1.0.0.7" />
-    <PackageReference Include="MonoGame.Tool.Dxc" Version="1.9.2607.1" />
-    <PackageReference Include="SharpDX" Version="4.2.0" />
-    <PackageReference Include="SharpDX.D3DCompiler" Version="4.2.0" />
-  </ItemGroup>
-  
-  <Import Project="..\..\external\CppNet\CppNet.targets" />
+	<ItemGroup>
+		<PackageReference Include="MonoGame.Library.MojoShader" Version="1.0.0.7" />
+		<PackageReference Include="MonoGame.Tool.Dxc" Version="1.9.2607.1" />
+		<PackageReference Include="SharpDX" Version="4.2.0" />
+		<PackageReference Include="SharpDX.D3DCompiler" Version="4.2.0" />
 
-  <Import Project="..\..\Switch2\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\Switch2\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\..\Switch\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\Switch\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\..\XBoxOne\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\XBoxOne\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\..\PlayStation4\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\PlayStation4\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\..\PlayStation5\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\PlayStation5\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\..\GDKX\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\GDKX\MonoGame.Effect.Compiler.targets')" />
-	
+		<!--
+			The compiler doesn't use the Pipeline assembly itself, but this
+			ensures the native libraries are built first.
+		-->
+		<ProjectReference
+			Include="..\..\MonoGame.Framework.Content.Pipeline\MonoGame.Framework.Content.Pipeline.csproj"
+			ReferenceOutputAssembly="false"
+			Private="false" />
+
+	</ItemGroup>
+
+	<Import Project="..\..\external\CppNet\CppNet.targets" />
+
+	<Import Project="..\..\Switch2\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\Switch2\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\..\Switch\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\Switch\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\..\XBoxOne\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\XBoxOne\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\..\PlayStation4\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\PlayStation4\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\..\PlayStation5\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\PlayStation5\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\..\GDKX\MonoGame.Effect.Compiler.targets" Condition="exists('..\..\GDKX\MonoGame.Effect.Compiler.targets')" />
+
 </Project>

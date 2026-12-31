@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
-VisualStudioVersion = 17.14.36915.13 d17.14
+VisualStudioVersion = 17.14.36915.13
 MinimumVisualStudioVersion = 15.0.26124.0
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "MonoGame.Framework.DesktopGL", "MonoGame.Framework\MonoGame.Framework.DesktopGL.csproj", "{5B5871CA-AD66-4B5E-B097-B7144CF1B570}"
 EndProject
@@ -30,6 +30,12 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonoGame.Framework.DevTools", "src\MonoGame.Framework.DevTools\MonoGame.Framework.DevTools.csproj", "{91425B31-14FE-4A2D-AC45-7739AA0CA1DB}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "mgpipeline", "native\pipeline\mgpipeline.vcxproj", "{CFA651C8-BB5E-9315-2466-6C71103D2E06}"
+	ProjectSection(ProjectDependencies) = postProject
+		{1CCEF3CE-3E70-4A17-BCBD-73137881CEEB} = {1CCEF3CE-3E70-4A17-BCBD-73137881CEEB}
+		{EE9F056F-8B59-4F41-9AC4-B54E43CD89B5} = {EE9F056F-8B59-4F41-9AC4-B54E43CD89B5}
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonoGame.Framework.Native", "MonoGame.Framework\MonoGame.Framework.Native.csproj", "{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -167,6 +173,18 @@ Global
 		{CFA651C8-BB5E-9315-2466-6C71103D2E06}.Release|Any CPU.ActiveCfg = Release|x64
 		{CFA651C8-BB5E-9315-2466-6C71103D2E06}.Release|ARM64.ActiveCfg = Release|ARM64
 		{CFA651C8-BB5E-9315-2466-6C71103D2E06}.Release|x64.ActiveCfg = Release|x64
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Debug|ARM64.ActiveCfg = Debug|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Debug|ARM64.Build.0 = Debug|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Debug|x64.Build.0 = Debug|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Release|ARM64.ActiveCfg = Release|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Release|ARM64.Build.0 = Release|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Release|x64.ActiveCfg = Release|Any CPU
+		{49B30E12-4DFF-DBB6-65DC-A7A3C33732AD}.Release|x64.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

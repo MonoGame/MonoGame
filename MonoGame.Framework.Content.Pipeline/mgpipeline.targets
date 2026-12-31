@@ -134,7 +134,7 @@
 		Name="PipelinePreCompile"
 		BeforeTargets="CoreCompile"
 		DependsOnTargets="ResolveReferences"
-		Condition="'$(NativePass)' == '' and '$(DesignTimeBuild)' != 'true'">
+		Condition="'$(NativePass)' == '' and '$(DesignTimeBuild)' != 'true' and '$(MSBuildProjectName)' == 'MonoGame.Framework.Content.Pipeline'">
 
 		<MSBuild
 			Projects="$(MSBuildThisFileDirectory)MonoGame.Framework.Content.Pipeline.csproj"
