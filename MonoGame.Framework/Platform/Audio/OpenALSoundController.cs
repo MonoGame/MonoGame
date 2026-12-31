@@ -79,7 +79,10 @@ namespace Microsoft.Xna.Framework.Audio
         private bool _supportsDisconnectExt;
         private bool _supportsReopenDeviceExt;
         private const long ReopenRetryIntervalMs = 1000;
+        private const int MaxReopenRetries = 5;
         private long _nextReopenAttemptTick;
+        private bool _reopenPending;
+        private int _reopenRetriesLeft;
 #endif
 #if DESKTOPGL || ANGLE
 
@@ -153,26 +156,35 @@ namespace Microsoft.Xna.Framework.Audio
             // Check if the current device has been disconnected (unplugged)
             bool isDisconnected = _supportsDisconnectExt && CheckDeviceDisconnected();
 
-            if (!isChangeRequested && !isDisconnected)
+            if (isChangeRequested)
+            {
+                _reopenPending = true;
+                _reopenRetriesLeft = MaxReopenRetries;
+            }
+
+            if (!_reopenPending && !isDisconnected)
                 return;
 
             // Don't retry every frame if the device can't be reopened.
             var now = Environment.TickCount64;
             if (now < _nextReopenAttemptTick)
-            {
-                // Keep a pending change request for the next attempt.
-                if (isChangeRequested)
-                {
-                    lock (_deviceChangeLock)
-                    {
-                        _deviceChangeRequested = true;
-                    }
-                }
-
                 return;
-            }
 
-            _nextReopenAttemptTick = ReopenDefaultDevice() ? 0 : now + ReopenRetryIntervalMs;
+            if (ReopenDefaultDevice())
+            {
+                _reopenPending = false;
+                _nextReopenAttemptTick = 0;
+            }
+            else
+            {
+                // Try again after the interval, until the retries run out.
+                // A disconnected device keeps retrying until it comes back.
+                _nextReopenAttemptTick = now + ReopenRetryIntervalMs;
+                if (_reopenRetriesLeft > 0)
+                    _reopenRetriesLeft--;
+                else
+                    _reopenPending = false;
+            }
         }
 
         /// <summary>
