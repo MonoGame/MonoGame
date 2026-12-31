@@ -71,6 +71,8 @@ namespace MonoGame.Tests.ContentPipeline
             get { return GraphicsProfile.HiDef; }
         }
 
+        public override bool Preview => true;
+
         public override void AddDependency(string filename)
         {
         }

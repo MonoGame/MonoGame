@@ -18,5 +18,7 @@ class ContentBuilderImporterContext(ContentBuilder builder, IContentFileCache co
 
     public override string OutputDirectory => _builder.Parameters.RootedOutputDirectory;
 
+    public override bool Preview { get => _builder.Parameters.Preview; }
+
     public override void AddDependency(string filename) => _contentFileCache.AddDependency(_builder, filename);
 }

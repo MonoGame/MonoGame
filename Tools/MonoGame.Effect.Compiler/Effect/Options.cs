@@ -21,5 +21,8 @@ namespace MonoGame.Effect
 
         [CommandLineParser.Name("Defines", "\t - Semicolon-delimited define assignments")]
         public string? Defines;
+
+        [CommandLineParser.Name("Preview", "\t\t - Use the latest preview features: cross-platform DX12 and Vulkan shader compilers.")]
+        public bool Preview;
     }
 }

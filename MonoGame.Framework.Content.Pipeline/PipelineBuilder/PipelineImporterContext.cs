@@ -14,5 +14,7 @@ public class PipelineImporterContext(PipelineManager manager, PipelineBuildEvent
 
     public override ContentBuildLogger Logger => manager.Logger;
 
+    public override bool Preview => false;
+
     public override void AddDependency(string filename) => pipelineEvent.Dependencies.AddUnique(filename);
 }

@@ -1,103 +1,109 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <Import Project="..\MonoGame.props" />
+	<Import Project="..\MonoGame.props" />
 
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <BaseOutputPath>..\Artifacts\MonoGame.Framework.Content.Pipeline</BaseOutputPath>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>The Monogame Content Pipeline for Windows, Mac and Linux is used to compile raw content to xnb files.</Description>
-    <PackageTags>monogame;content;content pipeline</PackageTags>
-    <PackageId>MonoGame.Framework.Content.Pipeline</PackageId>
-    <AssemblyName>MonoGame.Framework.Content.Pipeline</AssemblyName>
-    <RootNamespace>Microsoft.Xna.Framework.Content.Pipeline</RootNamespace>
-    <AppendTargetFrameworkToOutputPath>False</AppendTargetFrameworkToOutputPath>
-    <DefineConstants>STBSHARP_INTERNAL</DefineConstants>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-  </PropertyGroup>
+	<PropertyGroup>
+		<TargetFramework>net8.0</TargetFramework>
+		<BaseOutputPath>..\Artifacts\MonoGame.Framework.Content.Pipeline</BaseOutputPath>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<Description>The Monogame Content Pipeline for Windows, Mac and Linux is used to compile raw content to xnb files.</Description>
+		<PackageTags>monogame;content;content pipeline</PackageTags>
+		<PackageId>MonoGame.Framework.Content.Pipeline</PackageId>
+		<AssemblyName>MonoGame.Framework.Content.Pipeline</AssemblyName>
+		<RootNamespace>Microsoft.Xna.Framework.Content.Pipeline</RootNamespace>
+		<AppendTargetFrameworkToOutputPath>False</AppendTargetFrameworkToOutputPath>
+		<DefineConstants>STBSHARP_INTERNAL</DefineConstants>
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+	</PropertyGroup>
 
-  <PropertyGroup>
-    <!-- CS1591 - Disable XML documentation warnings. -->
-    <!-- NU5100 - NuGet warns if we copy assemblies but don't reference them. -->
-    <!-- NU5118 - NuGet warns if we duplicate include executable. -->
-    <!-- NETSDK1206 - Disable nuget rid complaining. -->
-    <!-- CS0618 - Disable obsolete warnings. -->
-    <NoWarn>CS1591;NU5100;NU5118;NETSDK1206;CS0618</NoWarn>
-  </PropertyGroup>
+	<PropertyGroup>
+		<!-- CS1591 - Disable XML documentation warnings. -->
+		<!-- NU5100 - NuGet warns if we copy assemblies but don't reference them. -->
+		<!-- NU5118 - NuGet warns if we duplicate include executable. -->
+		<!-- NETSDK1206 - Disable nuget rid complaining. -->
+		<!-- CS0618 - Disable obsolete warnings. -->
+		<NoWarn>CS1591;NU5100;NU5118;NETSDK1206;CS0618</NoWarn>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="\" />
-  </ItemGroup>
+	<ItemGroup>
+		<None Include="README.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <Compile Remove="bin\**\*" />
-    <Compile Remove="obj\**\*" />
-  </ItemGroup>
+	<ItemGroup>
+		<Compile Remove="bin\**\*" />
+		<Compile Remove="obj\**\*" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <Compile Include="..\Tools\MonoGame.Effect.Compiler\Effect\**\*.cs">
-      <Link>Processors\Effect\%(RecursiveDir)%(Filename)%(Extension)</Link>
-    </Compile>
-  </ItemGroup>
+	<ItemGroup>
+		<Compile Include="..\Tools\MonoGame.Effect.Compiler\Effect\**\*.cs">
+			<Link>Processors\Effect\%(RecursiveDir)%(Filename)%(Extension)</Link>
+		</Compile>
+	</ItemGroup>
 
-  <ItemGroup>
-    <Compile Include="..\MonoGame.Framework\Platform\Utilities\CurrentPlatform.cs">
-      <Link>Utilities\CurrentPlatform.cs</Link>
-    </Compile>
-    <Compile Include="..\MonoGame.Framework\Utilities\Hash.cs">
-      <Link>Utilities\Hash.cs</Link>
-    </Compile>
-    <Compile Include="..\MonoGame.Framework\Graphics\GraphicsExtensions.cs">
-      <Link>Utilities\GraphicsExtensions.cs</Link>
-    </Compile>
-  </ItemGroup>
+	<ItemGroup>
+		<Compile Include="..\MonoGame.Framework\Platform\Utilities\CurrentPlatform.cs">
+			<Link>Utilities\CurrentPlatform.cs</Link>
+		</Compile>
+		<Compile Include="..\MonoGame.Framework\Utilities\Hash.cs">
+			<Link>Utilities\Hash.cs</Link>
+		</Compile>
+		<Compile Include="..\MonoGame.Framework\Graphics\GraphicsExtensions.cs">
+			<Link>Utilities\GraphicsExtensions.cs</Link>
+		</Compile>
+	</ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\MonoGame.Framework\MonoGame.Framework.DesktopGL.csproj">
-      <PrivateAssets>All</PrivateAssets>
-    </ProjectReference>
-  </ItemGroup>
+	<ItemGroup>
+		<Compile Include="..\MonoGame.Framework\Platform\Native\MGHandleAttribute.cs">
+			<Link>Native\MGHandleAttribute.cs</Link>
+		</Compile>
+	</ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="AssimpNetter" Version="6.0.5.0" ExcludeAssets="native;build" />
-    <PackageReference Include="MonoGame.Library.Assimp" Version="6.0.5.1" />
-    <PackageReference Include="BCnEncoder.Net" Version="2.1.0" />
-    <PackageReference Include="Microsoft.VisualBasic" Version="10.3.0" />
-    <PackageReference Include="MonoGame.Library.FreeType" Version="2.13.2.5" />
-    <PackageReference Include="MonoGame.Library.MojoShader" Version="1.0.0.7" />
-    <PackageReference Include="MonoGame.Tool.Basisu" Version="2.0.2.3" />
-    <PackageReference Include="MonoGame.Tool.Crunch" Version="1.0.4.8" />
-    <PackageReference Include="MonoGame.Tool.Dxc" Version="1.9.2607.1" />
-    <PackageReference Include="MonoGame.Tool.FFmpeg" Version="7.0.0.11" />
-    <PackageReference Include="MonoGame.Tool.FFprobe" Version="7.0.0.11" />
-    <PackageReference Include="SharpDX" Version="4.2.0" />
-    <PackageReference Include="SharpDX.D3DCompiler" Version="4.2.0" />
-    <PackageReference Include="LibKTX" Version="0.9.2" />
-    <PackageReference Include="System.CommandLine" Version="2.0.16" />
-    <PackageReference Include="YamlDotNet" Version="18.1.2" />
-  </ItemGroup>
- 
-  <Import Project="..\external\CppNet\CppNet.targets" />
+	<ItemGroup>
+		<ProjectReference Include="..\MonoGame.Framework\MonoGame.Framework.DesktopGL.csproj">
+			<PrivateAssets>All</PrivateAssets>
+		</ProjectReference>
+	</ItemGroup>
 
-  <Import Project="..\Switch2\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\Switch2\MonoGame.Framework.Content.Pipeline.targets')" />
-  <Import Project="..\Switch\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\Switch\MonoGame.Framework.Content.Pipeline.targets')" />
-  <Import Project="..\XBoxOne\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\XBoxOne\MonoGame.Framework.Content.Pipeline.targets')" />
-  <Import Project="..\PlayStation4\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\PlayStation4\MonoGame.Framework.Content.Pipeline.targets')" />
-  <Import Project="..\PlayStation5\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\PlayStation5\MonoGame.Framework.Content.Pipeline.targets')" />
-  <Import Project="..\PSVita\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\PSVita\MonoGame.Framework.Content.Pipeline.targets')" />
-  <Import Project="..\GDKX\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\GDKX\MonoGame.Framework.Content.Pipeline.targets')" />
+	<ItemGroup>
+		<PackageReference Include="AssimpNetter" Version="6.0.5.0" ExcludeAssets="native;build" />
+		<PackageReference Include="MonoGame.Library.Assimp" Version="6.0.5.1" />
+		<PackageReference Include="BCnEncoder.Net" Version="2.1.0" />
+		<PackageReference Include="Microsoft.VisualBasic" Version="10.3.0" />
+		<PackageReference Include="MonoGame.Library.FreeType" Version="2.13.2.5" />
+		<PackageReference Include="MonoGame.Library.MojoShader" Version="1.0.0.7" />
+		<PackageReference Include="MonoGame.Tool.Basisu" Version="2.0.2.3" />
+		<PackageReference Include="MonoGame.Tool.Crunch" Version="1.0.4.8" />
+		<PackageReference Include="MonoGame.Tool.Dxc" Version="1.9.2607.1" />
+		<PackageReference Include="MonoGame.Tool.FFmpeg" Version="7.0.0.11" />
+		<PackageReference Include="MonoGame.Tool.FFprobe" Version="7.0.0.11" />
+		<PackageReference Include="SharpDX" Version="4.2.0" />
+		<PackageReference Include="SharpDX.D3DCompiler" Version="4.2.0" />
+		<PackageReference Include="LibKTX" Version="0.9.2" />
+		<PackageReference Include="System.CommandLine" Version="2.0.16" />
+		<PackageReference Include="YamlDotNet" Version="18.1.2" />
+	</ItemGroup>
 
-  <Import Project="..\Switch2\MonoGame.Effect.Compiler.targets" Condition="exists('..\Switch2\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\Switch\MonoGame.Effect.Compiler.targets" Condition="exists('..\Switch\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\XBoxOne\MonoGame.Effect.Compiler.targets" Condition="exists('..\XBoxOne\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\PlayStation4\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation4\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\PlayStation5\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation5\MonoGame.Effect.Compiler.targets')" />
-  <Import Project="..\GDKX\MonoGame.Effect.Compiler.targets" Condition="exists('..\GDKX\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\external\CppNet\CppNet.targets" />
 
-  <Import Project="mgpipeline.targets" />
+	<Import Project="..\Switch2\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\Switch2\MonoGame.Framework.Content.Pipeline.targets')" />
+	<Import Project="..\Switch\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\Switch\MonoGame.Framework.Content.Pipeline.targets')" />
+	<Import Project="..\XBoxOne\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\XBoxOne\MonoGame.Framework.Content.Pipeline.targets')" />
+	<Import Project="..\PlayStation4\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\PlayStation4\MonoGame.Framework.Content.Pipeline.targets')" />
+	<Import Project="..\PlayStation5\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\PlayStation5\MonoGame.Framework.Content.Pipeline.targets')" />
+	<Import Project="..\PSVita\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\PSVita\MonoGame.Framework.Content.Pipeline.targets')" />
+	<Import Project="..\GDKX\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\GDKX\MonoGame.Framework.Content.Pipeline.targets')" />
+
+	<Import Project="..\Switch2\MonoGame.Effect.Compiler.targets" Condition="exists('..\Switch2\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\Switch\MonoGame.Effect.Compiler.targets" Condition="exists('..\Switch\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\XBoxOne\MonoGame.Effect.Compiler.targets" Condition="exists('..\XBoxOne\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\PlayStation4\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation4\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\PlayStation5\MonoGame.Effect.Compiler.targets" Condition="exists('..\PlayStation5\MonoGame.Effect.Compiler.targets')" />
+	<Import Project="..\GDKX\MonoGame.Effect.Compiler.targets" Condition="exists('..\GDKX\MonoGame.Effect.Compiler.targets')" />
+
+	<Import Project="mgpipeline.targets" />
 
 </Project>

@@ -25,6 +25,11 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
         public abstract string OutputDirectory { get; }
 
         /// <summary>
+        /// Opts into current preview features of the pipeline.
+        /// </summary>
+        public abstract bool Preview { get; }
+
+        /// <summary>
         /// Adds a dependency to the specified file. This causes a rebuild of the file, when modified, on subsequent incremental builds.
         /// </summary>
         /// <param name="filename">Name of an asset file.</param>
