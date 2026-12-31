@@ -2,13 +2,15 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
-using System.Reflection;
 using MonoGame.Generator.CTypes;
+using System;
+using System.IO;
+using System.Reflection;
 
-void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string assemblyPath, string namespacePrefix)
+void GenerateCTypeBindings(string outputDirectory, string assemblyPath, string namespacePrefix)
 {
-    var monogamePlatformDir = Path.Combine(repoDirectory, outputDirectory);
-    var monogameFrameworkPath = Path.Combine(repoDirectory, assemblyPath);
+    var monogamePlatformDir = Path.GetFullPath(outputDirectory);
+    var monogameFrameworkPath = Path.GetFullPath(assemblyPath);
 
     AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
     {
@@ -27,6 +29,7 @@ void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string 
     if (!Directory.Exists(monogamePlatformDir))
         Directory.CreateDirectory(monogamePlatformDir);
 
+    bool written = false;
     try
     {
         foreach (var type in assembly.GetTypes())
@@ -43,7 +46,7 @@ void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string 
             foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static))
                 writter.Append(method);
 
-            writter.Flush(monogamePlatformDir);
+            written |= writter.Flush(monogamePlatformDir);
         }
     }
     catch (ReflectionTypeLoadException ex)
@@ -54,19 +57,34 @@ void GenerateCTypeBindings(string repoDirectory, string outputDirectory, string 
         throw;
     }
 
-    enumWritter.Flush(monogamePlatformDir);
-    structWritter.Flush(monogamePlatformDir);
+    written |= enumWritter.Flush(monogamePlatformDir);
+    written |= structWritter.Flush(monogamePlatformDir);
+
+    if (written)
+        Console.WriteLine($"Generated `{Path.GetFileName(monogameFrameworkPath)}` CTypes!");
+    else
+        Console.WriteLine($"Skipped `{Path.GetFileName(monogameFrameworkPath)}`, no changes!");
 }
 
-var repoDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "../../../../../");
-GenerateCTypeBindings(
-    repoDirectory,
-    "native/monogame/include",
-    "Artifacts/MonoGame.Framework/Native/Debug/MonoGame.Framework.dll",
-    "MonoGame.Interop.");
+if (args.Length < 3)
+{
+    Console.WriteLine($"MonoGame.Generator.CTypes");
+    Console.WriteLine($"\tMonoGame.Generator.CTypes.EXE <output dir> <assembly path> <namespace prefix>");
+    Console.WriteLine();
+    Console.WriteLine($"Invalid command line!");
+    return 1;
+}
 
-GenerateCTypeBindings(
-    repoDirectory,
-    "native/pipeline/include",
-    "Artifacts/MonoGame.Framework.Content.Pipeline/Debug/MonoGame.Framework.Content.Pipeline.dll",
-    "MonoGame.Framework.Content.Pipeline.Interop.");
+try
+{
+    GenerateCTypeBindings(args[0], args[1], args[2]);
+}
+catch (Exception ex)
+{
+    Console.WriteLine($"MonoGame.Generator.CTypes failed!");
+    Console.WriteLine(ex.Message);
+    Console.WriteLine(ex.StackTrace);
+    return 1;
+}
+
+return 0;

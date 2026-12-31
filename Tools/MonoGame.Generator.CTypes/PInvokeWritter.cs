@@ -41,7 +41,7 @@ class PinvokeWritter
 
         #pragma once
 
-        #include "api_common.h"
+        #include "api.h"
         #include "api_enums.h"
         #include "api_structs.h"
         
@@ -122,7 +122,7 @@ class PinvokeWritter
         _outputText.AppendLine($"MG_EXPORT {rtype} {fname}({string.Join(", ", arguments)});");
     }
 
-    public void Flush(string dirPath)
+    public bool Flush(string dirPath)
     {
         // Write the handles.
         foreach (var pair in _handles)
@@ -137,6 +137,6 @@ class PinvokeWritter
         var path = Path.Combine(dirPath, $"api_{_name}.h");
         var text = _outputText.ToString().ReplaceLineEndings();
 
-        File.WriteAllText(path, text);
+        return Util.WriteIfModified(path, text);
     }
 }

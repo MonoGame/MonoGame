@@ -3,7 +3,7 @@
 // file 'LICENSE.txt', which is part of this source code package.
 
 #include "mg_common.h"
-#include "api_MG_Asset.h"
+#include "api_MGAsset.h"
 #include <stdio.h>
 
 struct MG_Asset
@@ -11,7 +11,7 @@ struct MG_Asset
     FILE* file;
 };
 
-mgbool MG_Asset_Open(const char* path, MG_Asset*& handle, mglong& length)
+mgbyte MG_Asset_Open(const char* path, MG_Asset*& handle, mglong& length)
 {
     handle = new MG_Asset();
     handle->file = fopen(path, "rb");

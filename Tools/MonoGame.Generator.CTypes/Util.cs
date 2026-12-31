@@ -127,4 +127,17 @@ static class Util
 
         return checked((int)func());
     }
+
+    public static bool WriteIfModified(string path, string text)
+    {
+        if (File.Exists(path))
+        {
+            var prev = File.ReadAllText(path);
+            if (text == prev)
+                return false;
+        }
+
+        File.WriteAllText(path, text);
+        return true;
+    }
 }
