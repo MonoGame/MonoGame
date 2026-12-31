@@ -125,13 +125,11 @@ namespace Microsoft.Xna.Framework.Audio
             if (devType != AlcDeviceType.PlaybackDevice)
                 return;
 
-            // Only handle default device changes for playback devices
+            // A new default device or a removed device may need a reopen. Other don;'t
             if (evtType == AlcEventType.DefaultDeviceChanged
-            || evtType == AlcEventType.DeviceAdded
             || evtType == AlcEventType.DeviceRemoved)
             {
-                // Set flag to trigger device reopening on the main thread
-                // We cannot call OpenAL functions from this callback
+                // Reopen on the main thread
                 lock (_deviceChangeLock)
                 {
                     _deviceChangeRequested = true;
