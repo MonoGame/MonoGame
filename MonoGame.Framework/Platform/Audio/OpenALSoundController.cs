@@ -83,6 +83,7 @@ namespace Microsoft.Xna.Framework.Audio
         private long _nextReopenAttemptTick;
         private bool _reopenPending;
         private int _reopenRetriesLeft;
+        private readonly int[] _connectedBuffer = new int[1];
 #endif
 #if DESKTOPGL || ANGLE
 
@@ -195,11 +196,10 @@ namespace Microsoft.Xna.Framework.Audio
         {
             try
             {
-                int[] connected = new int[1];
-                Alc.GetInteger(_device, AlcGetInteger.Connected, 1, connected);
+                Alc.GetInteger(_device, AlcGetInteger.Connected, 1, _connectedBuffer);
 
                 // If connected is 0 (ALC_FALSE), the device is disconnected
-                return connected[0] == 0;
+                return _connectedBuffer[0] == 0;
             }
             catch
             {
