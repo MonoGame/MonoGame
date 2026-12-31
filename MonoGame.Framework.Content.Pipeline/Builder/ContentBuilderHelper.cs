@@ -7,6 +7,7 @@ using Microsoft.Xna.Framework.Content.Pipeline;
 using MonoGame.Framework.Content.Pipeline.Builder.Server;
 using MonoGame.Framework.Utilities;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.Reflection;
@@ -75,10 +76,12 @@ static class ContentBuilderHelper
         public required PropertyInfo PropertyInfo { get; init; }
     }
 
+    private static readonly object _serializerLock = new();
     private static readonly HashSet<AssemblyName> _loadedAssemblies = [];
     private static readonly List<FileEndingImporterPair> _importers = [];
     private static readonly List<ProcessorInfo> _processors = [];
     private static readonly Dictionary<Type, List<ServerPropertyInfo>> _serverOptions = [];
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _comparableProperties = new();
 
     public static ISerializer Serializer { get; set; } = null!;
 
@@ -86,6 +89,11 @@ static class ContentBuilderHelper
 
     public static void LoadAssemblies()
     {
+        _importers.Clear();
+        _processors.Clear();
+        _serverOptions.Clear();
+        _comparableProperties.Clear();
+
         var assemblies = AppDomain.CurrentDomain.GetAssemblies();
 
         foreach (var a in assemblies)
@@ -117,8 +125,9 @@ static class ContentBuilderHelper
 
                 if (t.GetInterface(nameof(IContentImporter)) != null)
                 {
-                    serializer.WithTagMapping("!" + t.ToString(), t);
-                    deserializer.WithTagMapping("!" + t.ToString(), t);
+                    var tagName = "!" + t.ToString().Replace('+', '.');
+                    serializer.WithTagMapping(tagName, t);
+                    deserializer.WithTagMapping(tagName, t);
 
                     var importerInfo = new ImporterInfo
                     {
@@ -140,8 +149,9 @@ static class ContentBuilderHelper
                 }
                 else if (t.GetInterface(nameof(IContentProcessor)) != null)
                 {
-                    serializer.WithTagMapping("!" + t.ToString(), t);
-                    deserializer.WithTagMapping("!" + t.ToString(), t);
+                    var tagName = "!" + t.ToString().Replace('+', '.');
+                    serializer.WithTagMapping(tagName, t);
+                    deserializer.WithTagMapping(tagName, t);
 
                     _processors.Add(new ProcessorInfo
                     {
@@ -213,11 +223,27 @@ static class ContentBuilderHelper
                 }
             }
         }
-        else // deal with complex objects by checking each property
+        else if (obj1 is IDictionary dict1 && obj2 is IDictionary dict2)    // if dictionary, go through each entry to check if they match
         {
-            foreach (var prop in obj1.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            if (dict1.Count != dict2.Count)
             {
-                if (prop.CanRead && !ArePropsEqual(prop.GetValue(obj1), prop.GetValue(obj2)))
+                return false;
+            }
+
+            foreach (DictionaryEntry entry in dict1)
+            {
+                if (!dict2.Contains(entry.Key) || !ArePropsEqual(entry.Value, dict2[entry.Key]))
+                {
+                    return false;
+                }
+            }
+        }
+        else // Deal with complex objects by checking each property.
+        {
+            var propertiesToCompare = GetComparableProperties(obj1.GetType());
+            foreach (var prop in propertiesToCompare)
+            {
+                if (!ArePropsEqual(prop.GetValue(obj1), prop.GetValue(obj2)))
                 {
                     return false;
                 }
@@ -227,11 +253,41 @@ static class ContentBuilderHelper
         return true;
     }
 
+    private static PropertyInfo[] GetComparableProperties(Type type)
+    {
+        return _comparableProperties.GetOrAdd(type, static t =>
+        {
+            var properties = t.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+
+            var result = new List<PropertyInfo>(properties.Length);
+            foreach (var prop in properties)
+            {
+                if (prop.CanRead
+                    && prop.GetIndexParameters().Length == 0
+                    && prop.GetCustomAttribute<YamlIgnoreAttribute>() == null)
+                {
+                    result.Add(prop);
+                }
+            }
+
+            return [.. result];
+        });
+    }
+
     public static void HashTypeAndProperties(object? importerOrProcessor, ref Hash hash)
     {
         // Use the YAML serializer to generate a string with the
         // type and properties of this importer/processor.
-        var text = Serializer.Serialize(importerOrProcessor);
+        string text;
+        lock (_serializerLock)
+        {
+            if (Serializer == null)
+            {
+                LoadAssemblies();
+            }
+
+            text = Serializer!.Serialize(importerOrProcessor);
+        }
 
         // Normalize Windows line endings so we get
         // consistent strings across all systems.

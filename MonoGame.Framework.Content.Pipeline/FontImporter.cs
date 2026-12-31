@@ -14,6 +14,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline;
 public class FontImporter : ContentImporter<FontDescription>
 {
     /// <summary>
+    /// Initializes a new instance of <see cref="FontImporter"/>.
+    /// </summary>
+    public FontImporter()
+    {
+        if (GetType() == typeof(FontImporter))
+        {
+            ConcurrencyLimit = 0;
+        }
+    }
+
+    /// <summary>
     /// Gets or sets the default character for the font.
     /// </summary>
     public char? DefaultCharacter { get; set; }

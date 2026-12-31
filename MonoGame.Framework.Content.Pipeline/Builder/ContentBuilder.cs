@@ -2,12 +2,12 @@
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
-using System.Collections;
-using System.Reflection;
 using Microsoft.Xna.Framework.Content.Pipeline;
 using Microsoft.Xna.Framework.Content.Pipeline.Serialization.Compiler;
 using MonoGame.Framework.Content.Pipeline.Builder.Logger;
 using MonoGame.Framework.Content.Pipeline.Builder.Server;
+using System.Collections;
+using System.Reflection;
 
 namespace MonoGame.Framework.Content.Pipeline.Builder;
 
@@ -28,11 +28,27 @@ public abstract class ContentBuilder
     }
 
     private class SkipLogException() : Exception;
+    
+    internal static readonly StringComparer PathComparer =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
 
     private readonly Queue<ContentRequest> _contentRequestQueue = [];
     private readonly object _contentRequestLock = new();
     private readonly Dictionary<string, List<ContentInfo>> _content = [];
-    private readonly Dictionary<string, string> _outputContent = [];
+
+    /// <summary>
+    /// Destination to source mapping.
+    /// </summary>
+    private readonly Dictionary<string, string> _outputContent = new(PathComparer);
+
+    internal ContentBuildCoordinator Coordinator { get; } = new(PathComparer);
+
+    private readonly Lazy<ContentCompiler> _compiler = new(static () => new ContentCompiler());
+
+    private uint _failedToBuild;
+    private uint _succeededToBuild;
 
     /// <summary>
     /// Parameters to be used by the <see cref="ContentBuilder"/> or any of its subsystems.
@@ -61,12 +77,20 @@ public abstract class ContentBuilder
     /// <summary>
     /// Returns the number of content items that failed to build.
     /// </summary>
-    public uint FailedToBuild { get; private set; }
+    public uint FailedToBuild
+    {
+        get => Volatile.Read(ref _failedToBuild);
+        private set => Interlocked.Exchange(ref _failedToBuild, value);
+    }
 
     /// <summary>
     /// Returns the number of content items that built successfully.
     /// </summary>
-    public uint SucceededToBuild { get; private set; }
+    public uint SucceededToBuild
+    {
+        get => Volatile.Read(ref _succeededToBuild);
+        private set => Interlocked.Exchange(ref _succeededToBuild, value);
+    }
 
     /// <summary>
     /// Initiates a build of the specified asset and then writes down the result to disk..
@@ -93,16 +117,18 @@ public abstract class ContentBuilder
         try
         {
             ProcessContent(relativeSrcPath, contentInfo, true, ref relativeDstPath, parentContext);
-            SucceededToBuild++;
+            Interlocked.Increment(ref _succeededToBuild);
+
             return relativeDstPath;
         }
         catch (Exception ex)
         {
-            FailedToBuild++;
+            Interlocked.Increment(ref _failedToBuild);
             if (ex is not SkipLogException)
             {
                 Logger.Log(LogLevel.Error, $"Content failed to build: {ex}");
             }
+
             return parentContext != null ? throw new SkipLogException() : null;
         }
         finally
@@ -121,16 +147,26 @@ public abstract class ContentBuilder
     /// <returns>The built object that the <see cref="IContentProcessor.Process(object, ContentProcessorContext)"/> returned.</returns>
     public object? BuildAndLoadContent(string relativeSrcPath, ContentInfo contentInfo, string? relativeDstPath = null, ContentProcessorContext? parentContext = null)
     {
+        if (Path.IsPathRooted(relativeSrcPath))
+        {
+            if (parentContext != null)
+            {
+                var assetRoot = PathHelper.NormalizeDirectory(parentContext.ProjectDirectory);
+                relativeSrcPath = PathHelper.GetRelativePath(assetRoot, relativeSrcPath);
+            }
+        }
+
         Logger.PushFile(Path.Combine(Parameters.RootedSourceDirectory, relativeSrcPath));
         try
         {
             var content = ProcessContent(relativeSrcPath, contentInfo, false, ref relativeDstPath, parentContext);
-            SucceededToBuild++;
+            Interlocked.Increment(ref _succeededToBuild);
+
             return content;
         }
         catch (Exception ex)
         {
-            FailedToBuild++;
+            Interlocked.Increment(ref _failedToBuild);
             if (ex is not SkipLogException)
             {
                 Logger.Log(LogLevel.Error, $"Content failed to build: {ex}");
@@ -144,19 +180,28 @@ public abstract class ContentBuilder
         {
             Logger.PopFile();
         }
+
         return null;
     }
 
-    private object? ProcessContent(string relativePath, ContentInfo contentInfo, bool writeToDisk, ref string? relativeDstPath, ContentProcessorContext? parentContext)
+    private object? ProcessContent(string relativeSrcPath,
+        ContentInfo contentInfo,
+        bool writeToDisk,
+        ref string? relativeDstPath,
+        ContentProcessorContext? parentContext)
     {
-        var filePath = Path.Combine(Parameters.RootedSourceDirectory, relativePath);
-
         if (string.IsNullOrEmpty(relativeDstPath))
-            relativeDstPath = relativePath.GetDestinationPath(contentInfo.ShouldBuild, contentInfo.GetOutputPath);
+        {
+            relativeDstPath = relativeSrcPath.GetDestinationPath(contentInfo.ShouldBuild, contentInfo.GetOutputPath);
+        }
+        else if (contentInfo.ShouldBuild && !relativeDstPath.EndsWith(".xnb", StringComparison.OrdinalIgnoreCase))
+        {
+            relativeDstPath += ".xnb";
+        }
 
         if (contentInfo.ShouldBuild) // ensure importer and processor are set
         {
-            if (!ContentBuilderHelper.GetImporter(relativePath, contentInfo.Importer, out IContentImporter importer))
+            if (!ContentBuilderHelper.GetImporter(relativeSrcPath, contentInfo.Importer, out IContentImporter importer))
             {
                 Logger.Log(LogLevel.Warning, "Importer: Not found");
                 return null;
@@ -173,17 +218,55 @@ public abstract class ContentBuilder
         }
 
         var relativeDestPath = Path.Combine(contentInfo.ContentRoot, relativeDstPath).Sanitize();
+        var buildHash = contentInfo.ShouldBuild
+            ? contentInfo.MakeBuildHash()
+            : 0;
 
         // Dependency content that is imported/processed gets a
         // hash code appended to the file name to avoid conflicts.
         if (parentContext != null && contentInfo.ShouldBuild)
-            relativeDestPath = relativeDestPath.Replace(".xnb", $".{contentInfo.MakeBuildHash():x}.xnb");
-
-        var outputPath = Path.Combine(Parameters.RootedOutputDirectory, relativeDestPath).Sanitize();
-        var outputDir = Path.GetDirectoryName(outputPath);
+        {
+            relativeDestPath = $"{relativeDestPath[..^4]}.{buildHash:x}.xnb";
+        }
 
         // Return the caller the final completed content path.
         relativeDstPath = relativeDestPath;
+
+        if (!writeToDisk)
+        {
+            return Coordinator.RunInMemoryBuild(
+                relativeDestPath,
+                $"{relativeSrcPath}#{buildHash:x}",
+                () => ExecuteBuild(relativeSrcPath, contentInfo, writeToDisk: false, relativeDestPath, parentContext, out _));
+        }
+
+        Coordinator.RunSingleFlight(
+            relativeSrcPath,
+            relativeDestPath,
+            buildHash,
+            () =>
+            {
+                ExecuteBuild(relativeSrcPath, contentInfo, writeToDisk: true, relativeDestPath, parentContext, out var producedFileCache);
+                return producedFileCache;
+            },
+            sharedResult => HandleSharedBuildResult(sharedResult, relativeSrcPath, relativeDestPath, buildHash, parentContext));
+
+        return null;
+    }
+
+    private object? ExecuteBuild(
+        string relativeSrcPath,
+        ContentInfo contentInfo,
+        bool writeToDisk,
+        string relativeDstPath,
+        ContentProcessorContext? parentContext,
+        out IContentFileCache? resultingFileCache)
+    {
+        resultingFileCache = null;
+
+        var filePath = Path.Combine(Parameters.RootedSourceDirectory, relativeSrcPath);
+        var outputPath = Path.Combine(Parameters.RootedOutputDirectory, relativeDstPath).Sanitize();
+        var outputDir = Path.GetDirectoryName(outputPath);
 
         if (string.IsNullOrWhiteSpace(outputDir))
             return null;
@@ -191,13 +274,18 @@ public abstract class ContentBuilder
         if (!Directory.Exists(outputDir))
             Directory.CreateDirectory(outputDir);
 
-        var fileCache = ContentCache.ReadContentFileCache(this, relativeDestPath);
-        if (fileCache != null && fileCache.IsValid(this, contentInfo))
+        if (writeToDisk)
         {
-            Logger.Log(LogLevel.Debug, $"Cache: Found");
-            ContentCache.MarkUsed(fileCache);
-            (parentContext as ContentBuilderProcessorContext)?.ContentFileCache.AddDependency(this, fileCache);
-            return null;
+            var fileCache = ContentCache.ReadContentFileCache(this, relativeDstPath);
+            if (fileCache != null && fileCache.IsValid(this, contentInfo))
+            {
+                Logger.Log(LogLevel.Debug, $"Cache: Found");
+                ContentCache.MarkUsed(fileCache);
+                (parentContext as ContentBuilderProcessorContext)?.ContentFileCache.AddDependency(this, fileCache);
+                resultingFileCache = fileCache;
+
+                return null;
+            }
         }
 
         if (!contentInfo.ShouldBuild)
@@ -210,11 +298,13 @@ public abstract class ContentBuilder
             File.Copy(filePath, outputPath);
 
             var fileCopyCache = ContentCache.CreateContentFileCache(this, contentInfo);
-            fileCopyCache.AddDependency(this, relativePath);
+            fileCopyCache.AddDependency(this, relativeSrcPath);
             fileCopyCache.AddOutputFile(this, outputPath);
-            ContentCache.WriteContentFileCache(this, relativeDestPath, fileCopyCache);
+            ContentCache.WriteContentFileCache(this, relativeDstPath, fileCopyCache);
             ContentCache.MarkUsed(fileCopyCache);
             (parentContext as ContentBuilderProcessorContext)?.ContentFileCache.AddDependency(this, fileCopyCache);
+            resultingFileCache = fileCopyCache;
+
             return null;
         }
 
@@ -224,27 +314,55 @@ public abstract class ContentBuilder
         Logger.Log(Path.GetRelativePath(Logger.LoggerRootDirectory, outputPath).Sanitize());
 
         var contentFileCache = ContentCache.CreateContentFileCache(this, contentInfo);
-        contentFileCache.AddDependency(this, relativePath);
+        contentFileCache.AddDependency(this, relativeSrcPath);
 
         var importContext = new ContentBuilderImporterContext(this, contentFileCache);
-        var importedObject = contentInfo.Importer!.Import(filePath, importContext);
+        var importedObject = Coordinator.RunConcurrentJob(contentInfo.Importer!, () => contentInfo.Importer!.Import(filePath, importContext));
 
-        var processorContext = new ContentBuilderProcessorContext(this, relativePath, contentInfo, contentFileCache, outputPath);
+        var processorContext = new ContentBuilderProcessorContext(this, relativeSrcPath, contentInfo, contentFileCache, outputPath);
         using var _ = ContextScopeFactory.BeginContext(processorContext);
-        var processedObject = contentInfo.Processor!.Process(importedObject, processorContext);
+        var processedObject = Coordinator.RunConcurrentJob(contentInfo.Processor!, () => contentInfo.Processor!.Process(importedObject, processorContext));
 
         if (writeToDisk)
         {
-            var compiler = new ContentCompiler();
             using var stream = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            compiler.Compile(stream, processedObject, Parameters.Platform, Parameters.GraphicsProfile, Parameters.CompressContent, Parameters.RootedOutputDirectory, outputDir);
+            _compiler.Value.Compile(stream, processedObject, Parameters.Platform, Parameters.GraphicsProfile, Parameters.CompressContent, Parameters.RootedOutputDirectory, outputDir);
             contentFileCache.AddOutputFile(this, outputPath);
-            ContentCache.WriteContentFileCache(this, relativeDestPath, contentFileCache);
+            ContentCache.WriteContentFileCache(this, relativeDstPath, contentFileCache);
             ContentCache.MarkUsed(contentFileCache);
-            (parentContext as ContentBuilderProcessorContext)?.ContentFileCache.AddDependency(this, contentFileCache);
         }
 
+        (parentContext as ContentBuilderProcessorContext)?.ContentFileCache.AddDependency(this, contentFileCache);
+        resultingFileCache = contentFileCache;
+
         return processedObject;
+    }
+
+    private void HandleSharedBuildResult(
+        ContentBuildCoordinator.BuildResult sharedResult,
+        string relativeSrcPath,
+        string relativeDstPath,
+        int buildHash,
+        ContentProcessorContext? parentContext)
+    {
+        // A different source or different build settings targeting the same output would overwrite each other's .xnb.
+        // Checked first so a failed first writer won't hide the conflict.
+        if (!PathComparer.Equals(sharedResult.RelativeSourcePath, relativeSrcPath)
+            || sharedResult.BuildHash != buildHash)
+        {
+            throw new PipelineException($"Content collision: '{relativeSrcPath}' and '{sharedResult.RelativeSourcePath}' both build to '{relativeDstPath}'.");
+        }
+
+        if (sharedResult.Failed)
+        {
+            throw new SkipLogException();
+        }
+
+        if (sharedResult.FileCache != null)
+        {
+            ContentCache.MarkUsed(sharedResult.FileCache);
+            (parentContext as ContentBuilderProcessorContext)?.ContentFileCache.AddDependency(this, sharedResult.FileCache);
+        }
     }
 
     /// <summary>
@@ -293,6 +411,11 @@ public abstract class ContentBuilder
         if (Parameters.Rebuild)
             ContentCache.CleanCache(this);
 
+        FailedToBuild = 0;
+        SucceededToBuild = 0;
+        _content.Clear();
+        _outputContent.Clear();
+
         var contentCollection = GetContentCollection();
         ScanFiles(contentCollection, Parameters.RootedSourceDirectory);
 
@@ -329,14 +452,34 @@ public abstract class ContentBuilder
             if (Path.GetFileName(filePath).StartsWith('.'))
                 continue;
 
-            var relativePath = Path.GetRelativePath(Parameters.RootedSourceDirectory, filePath);
-            relativePath = relativePath.Sanitize();
-            if (contentCollection.GetContentInfo(relativePath, out List<ContentInfo> contentInfos) && contentInfos.Count > 0)
+            var relativeSrcPath = Path.GetRelativePath(Parameters.RootedSourceDirectory, filePath);
+            relativeSrcPath = relativeSrcPath.Sanitize();
+            if (contentCollection.GetContentInfo(relativeSrcPath, out List<ContentInfo> contentInfos) && contentInfos.Count > 0)
             {
-                _content[relativePath] = contentInfos;
+                List<ContentInfo> validContentInfos = [];
                 foreach (var contentInfo in contentInfos)
                 {
-                    _outputContent[Path.Combine(contentInfo.ContentRoot, relativePath.GetDestinationPath(contentInfo.ShouldBuild, contentInfo.GetOutputPath))] = relativePath;
+                    var outputPath = Path.Combine(contentInfo.ContentRoot,
+                        relativeSrcPath.GetDestinationPath(contentInfo.ShouldBuild, contentInfo.GetOutputPath)).Sanitize();
+
+                    if (_outputContent.TryGetValue(outputPath, out var existingSrcPath))
+                    {
+                        Logger.PushFile(filePath);
+                        Logger.Log(LogLevel.Error, $"Content collision: '{relativeSrcPath}' and '{existingSrcPath}' both build to '{outputPath}'.");
+                        Logger.PopFile();
+
+                        Interlocked.Increment(ref _failedToBuild);
+
+                        continue;
+                    }
+
+                    _outputContent[outputPath] = relativeSrcPath;
+                    validContentInfos.Add(contentInfo);
+                }
+
+                if (validContentInfos.Count > 0)
+                {
+                    _content[relativeSrcPath] = validContentInfos;
                 }
             }
         }
@@ -344,19 +487,34 @@ public abstract class ContentBuilder
 
     private bool RunBuild()
     {
+        var contentToBuild = new List<(string RelativeSrcPath, ContentInfo ContentInfo)>();
         foreach (var pair in _content)
         {
-            foreach(var contentInfo in pair.Value)
+            foreach (var contentInfo in pair.Value)
             {
-                BuildAndWriteContent(pair.Key, contentInfo);
+                contentToBuild.Add((pair.Key, contentInfo));
             }
         }
 
-        if (!Parameters.SkipClean && FailedToBuild == 0)
+        // Registered after LoadCache, so an early interrupt can't overwrite the cache file with an empty cache.
+        using var interruptCacheFlush = new InterruptCacheFlusher(this);
+        try
         {
-            ContentCache.CleanCache(this);
+            Coordinator.RunBatch(contentToBuild, Parameters.MaxDegreeOfParallelism, item =>
+            {
+                BuildAndWriteContent(item.RelativeSrcPath, item.ContentInfo);
+            });
+
+            // Skipped if the batch throws, since content that was never visited would look unused and get deleted.
+            if (!Parameters.SkipClean && FailedToBuild == 0)
+            {
+                ContentCache.CleanCache(this);
+            }
         }
-        ContentCache.FlushCache(this);
+        finally
+        {
+            ContentCache.FlushCache(this);
+        }
 
         Logger.Log("Content Builder Finished");
         Logger.Indent();
@@ -364,6 +522,23 @@ public abstract class ContentBuilder
         Logger.Unindent();
 
         return FailedToBuild == 0;
+    }
+
+    /// <summary>
+    /// Saves the content cache when the build is interrupted. Only content that has finished building is in the cache,
+    /// so this is safe to call while other content is still building.
+    /// </summary>
+    internal void FlushCacheOnInterrupt()
+    {
+        try
+        {
+            Logger.Log(LogLevel.Warning, "Build interrupted, saving the content cache.");
+            ContentCache.FlushCache(this);
+        }
+        catch (Exception ex)
+        {
+            Logger.Log(LogLevel.Error, $"Failed to save the content cache: {ex}");
+        }
     }
 
     private void RunServer()
@@ -428,8 +603,8 @@ public abstract class ContentBuilder
             {
                 foreach (var contentInfo in contentInfos)
                 {
-                    var finalOutputPath = Path.Combine(contentInfo.ContentRoot, inputPath.GetDestinationPath(contentInfo.ShouldBuild, contentInfo.GetOutputPath));
-                    if (finalOutputPath != outputPath)
+                    var finalOutputPath = Path.Combine(contentInfo.ContentRoot, inputPath.GetDestinationPath(contentInfo.ShouldBuild, contentInfo.GetOutputPath)).Sanitize();
+                    if (!PathComparer.Equals(finalOutputPath, outputPath))
                     {
                         continue;
                     }

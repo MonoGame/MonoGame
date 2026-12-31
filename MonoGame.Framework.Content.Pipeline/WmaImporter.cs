@@ -13,6 +13,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     public class WmaImporter : ContentImporter<AudioContent>
     {
         /// <summary>
+        /// Initializes a new instance of <see cref="WmaImporter"/>.
+        /// </summary>
+        public WmaImporter()
+        {
+            if (GetType() == typeof(WmaImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
+        /// <summary>
         /// Called by the XNA Framework when importing a .wma file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.
         /// </summary>
         /// <param name="filename">Name of a game asset file.</param>

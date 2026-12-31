@@ -13,6 +13,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     public class OggImporter : ContentImporter<AudioContent>
     {
         /// <summary>
+        /// Initializes a new instance of <see cref="OggImporter"/>.
+        /// </summary>
+        public OggImporter()
+        {
+            if (GetType() == typeof(OggImporter))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
+        /// <summary>
         /// Called by the XNA Framework when importing an ogg audio file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.
         /// </summary>
         /// <param name="filename">Name of a game asset file.</param>

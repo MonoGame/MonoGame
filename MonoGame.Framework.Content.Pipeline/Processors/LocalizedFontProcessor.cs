@@ -24,6 +24,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     public class LocalizedFontProcessor : ContentProcessor<LocalizedFontDescription, SpriteFontContent>
     {
         /// <summary>
+        /// Initializes a new instance of <see cref="LocalizedFontProcessor"/>.
+        /// </summary>
+        public LocalizedFontProcessor()
+        {
+            if (GetType() == typeof(LocalizedFontProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
+        /// <summary>
         /// Gets or Sets the premultiply alpha flag.
         /// </summary>
         [DefaultValue(true)]

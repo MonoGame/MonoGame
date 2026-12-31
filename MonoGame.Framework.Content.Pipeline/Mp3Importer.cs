@@ -13,6 +13,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline
     public class Mp3Importer : ContentImporter<AudioContent>
     {
         /// <summary>
+        /// Initializes a new instance of <see cref="Mp3Importer"/>.
+        /// </summary>
+        public Mp3Importer()
+        {
+            if (GetType() == typeof(Mp3Importer))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
+        /// <summary>
         /// Called by the XNA Framework when importing an MP3 audio file to be used as a game asset. This is the method called by the XNA Framework when an asset is to be imported into an object that can be recognized by the Content Pipeline.
         /// </summary>
         /// <param name="filename">Name of a game asset file.</param>

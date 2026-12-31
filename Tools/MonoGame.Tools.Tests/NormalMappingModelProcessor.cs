@@ -20,6 +20,8 @@ namespace MonoGame.Tests.ContentPipeline
     [ContentProcessor(DisplayName = "Normal Mapping Validation")]
     public class NormalMappingModelProcessor : ModelProcessor
     {
+        public override ushort ConcurrencyLimit { get; set; } = 0;
+
         public override ModelContent Process(NodeContent input,
             ContentProcessorContext context)
         {

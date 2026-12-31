@@ -15,6 +15,17 @@ namespace Microsoft.Xna.Framework.Content.Pipeline.Processors
     public class TextureProcessor : ContentProcessor<TextureContent, TextureContent>
     {
         /// <summary>
+        /// Initializes a new instance of <see cref="TextureProcessor"/>.
+        /// </summary>
+        public TextureProcessor()
+        {
+            if (GetType() == typeof(TextureProcessor))
+            {
+                ConcurrencyLimit = 0;
+            }
+        }
+
+        /// <summary>
         /// Gets or sets the color key color.
         /// <remarks>
         /// Typically used to make the background color of a texture transparent.

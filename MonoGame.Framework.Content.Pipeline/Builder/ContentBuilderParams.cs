@@ -95,6 +95,15 @@ public class ContentBuilderParams
             };
             rootCommand.Options.Add(logLevelOption);
 
+            var maxDegreeOfParallelismOption = new Option<int>(name: "--max-degree-of-parallelism")
+            {
+                Aliases = { "-m" },
+                Description = "The maximum number of concurrent content build tasks. If left out or set at a value less than 1, defaults to the CPU core count.",
+                DefaultValueFactory = _ => defaultValues.MaxDegreeOfParallelism,
+                Recursive = true
+            };
+            rootCommand.Options.Add(maxDegreeOfParallelismOption);
+
             _contentBuilderArgsFunc = (parseResult) =>
             {
                 var workingDir = parseResult.GetValue(workingDirectoryOption) ?? defaultValues.WorkingDirectory;
@@ -107,7 +116,8 @@ public class ContentBuilderParams
                     Platform = parseResult.GetValue(platformOption),
                     GraphicsProfile = parseResult.GetValue(graphicsProfileOption),
                     CompressContent = parseResult.GetValue(compressContentOption),
-                    LogLevel = parseResult.GetValue(logLevelOption)
+                    LogLevel = parseResult.GetValue(logLevelOption),
+                    MaxDegreeOfParallelism = parseResult.GetValue(maxDegreeOfParallelismOption)
                 };
             };
         }
@@ -242,6 +252,21 @@ public class ContentBuilderParams
     /// </summary>
     /// <value><see cref="LogLevel.Info"/> by default.</value>
     public LogLevel LogLevel { get; set; } = LogLevel.Info;
+
+    private int _maxDegreeOfParallelism = Environment.ProcessorCount;
+
+    /// <summary>
+    /// Gets or sets the maximum number of concurrent content build tasks.
+    /// Values less than or equal to 0 are normalized to <see cref="Environment.ProcessorCount"/>.
+    /// </summary>
+    /// <value><see cref="Environment.ProcessorCount"/> by default.</value>
+    public int MaxDegreeOfParallelism
+    {
+        get => _maxDegreeOfParallelism;
+        set => _maxDegreeOfParallelism = value > 0
+            ? value
+            : Environment.ProcessorCount;
+    }
 
     /// <summary>
     /// Should the <see cref="ContentBuilder"/> rebuild all the assets and ignore the content cache.
