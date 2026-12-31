@@ -54,9 +54,6 @@
     <Compile Include="..\MonoGame.Framework\Graphics\GraphicsExtensions.cs">
       <Link>Utilities\GraphicsExtensions.cs</Link>
     </Compile>
-	<Compile Include="..\MonoGame.Framework\Platform\Native\MGHandleAttribute.cs">
-	  <Link>MGHandleAttribute.cs</Link>
-	</Compile>	  
   </ItemGroup>
 
   <ItemGroup>
@@ -83,7 +80,7 @@
     <PackageReference Include="System.CommandLine" Version="2.0.16" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
-
+ 
   <Import Project="..\external\CppNet\CppNet.targets" />
 
   <Import Project="..\Switch2\MonoGame.Framework.Content.Pipeline.targets" Condition="exists('..\Switch2\MonoGame.Framework.Content.Pipeline.targets')" />
@@ -102,4 +99,5 @@
   <Import Project="..\GDKX\MonoGame.Effect.Compiler.targets" Condition="exists('..\GDKX\MonoGame.Effect.Compiler.targets')" />
 
   <Import Project="mgpipeline.targets" />
+
 </Project>

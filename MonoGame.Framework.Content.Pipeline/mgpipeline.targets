@@ -13,39 +13,74 @@
 		<DependencyVersionDXC>v1.10.2611.5</DependencyVersionDXC>
 		<ExternalPathDXC>$(MSBuildThisFileDirectory)..\external\dxc</ExternalPathDXC>
 		<DependencyUrlDXC>https://github.com/MonoGame/MonoGame.Library.DirectXShaderCompiler/releases/download/$(DependencyVersionDXC)/dxc-static-all.zip</DependencyUrlDXC>
+
+		<CTypesOutput>$(MSBuildThisFileDirectory)..\native\pipeline\include\</CTypesOutput>
+		<CTypesInputDll>$(MSBuildThisFileDirectory)..\Artifacts\MonoGame.Framework.Content.Pipeline\$(Configuration)\MonoGame.Framework.Content.Pipeline.dll</CTypesInputDll>
+		<CTypesNamespace>MonoGame.Framework.Content.Pipeline.Interop.</CTypesNamespace>
 	</PropertyGroup>
 		
+	<PropertyGroup Condition="'$(DisableNativeBuild)' != 'True'">
+		<MG_Arch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</MG_Arch>
+		<MG_Arch Condition="'$(MG_Arch)' == ''">x64</MG_Arch>
+
+		<MG_WinX64>$([MSBuild]::IsOSPlatform('Windows'))</MG_WinX64>
+		<MG_WinArm64 Condition="$(MG_WinX64) and '$(BuildingInsideVisualStudio)' != 'True'">True</MG_WinArm64>
+		<MG_MacOS>$([MSBuild]::IsOSPlatform('OSX'))</MG_MacOS>
+		<MG_Linux>$([MSBuild]::IsOSPlatform('Linux'))</MG_Linux>
+		<MG_LinuxX64 Condition="$(MG_Linux) and '$(MG_Arch)' == 'X64'">True</MG_LinuxX64>
+		<MG_LinuxArm64 Condition="$(MG_Linux) and '$(MG_Arch)' == 'Arm64'">True</MG_LinuxArm64>
+	</PropertyGroup>
+
+	<!--
+		Include the native mgpipeline library for each target
+		platform as content so it is passed along with the assembly.
+	-->
 	<ItemGroup>
 		<!-- Windows x64 -->
-		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll')" Visible="false">
+		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll"
+					Condition="('$(MG_WinX64)' == 'True' and '$(NativePass)' != 'True') or Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\x64\$(Configuration)\mgpipeline.dll')"
+					Visible="false">
 			<Link>runtimes\win-x64\native\mgpipeline.dll</Link>
 			<PackagePath>runtimes\win-x64\native</PackagePath>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
+
 		<!-- Windows arm64 -->
-		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll')" Visible="false">
+		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll"
+					Condition="('$(MG_WinArm64)' == 'True' and '$(NativePass)' != 'True') or Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\windows\arm64\$(Configuration)\mgpipeline.dll')"
+					Visible="false">
 			<Link>runtimes\win-arm64\native\mgpipeline.dll</Link>
 			<PackagePath>runtimes\win-arm64\native</PackagePath>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
+
 		<!-- Linux x64 -->
-		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so" Condition="Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so')" Visible="false">
+		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so"
+					Condition="('$(MG_LinuxX64)' == 'True' and '$(NativePass)' != 'True') or Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\linux\x64\$(Configuration)\libmgpipeline.so')"
+					Visible="false">
 			<Link>runtimes\linux-x64\native\libmgpipeline.so</Link>
 			<PackagePath>runtimes\linux-x64\native</PackagePath>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
+
 		<!-- Linux arm64 -->
-		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so" Condition="Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so')" Visible="false">
+		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so"
+					Condition="('$(MG_LinuxArm64)' == 'True' and '$(NativePass)' != 'True') or Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\linux\arm64\$(Configuration)\libmgpipeline.so')"
+					Visible="false">
 			<Link>runtimes\linux-arm64\native\libmgpipeline.so</Link>
 			<PackagePath>runtimes\linux-arm64\native</PackagePath>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
+
 		<!-- macOS (universal binary) -->
-		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib" Condition="Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib')" Visible="false">
+		<Content Include="$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib"
+					Condition="('$(MG_MacOS)' == 'True' and '$(NativePass)' != 'True') or Exists('$(MSBuildThisFileDirectory)..\Artifacts\native\mgpipeline\macosx\$(Configuration)\libmgpipeline.dylib')"
+					Visible="false">
 			<Link>runtimes\osx\native\libmgpipeline.dylib</Link>
 			<PackagePath>runtimes\osx\native</PackagePath>
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</Content>
+
 	</ItemGroup>
 
 	<Target Name="MGResolveDependencySlang" Condition="!Exists('$(ExternalPathSlang)\$(DependencyVersionSlang)')">
@@ -90,31 +125,78 @@
 		<Touch Files="$(ExternalPathDXC)\$(DependencyVersionDXC)" AlwaysCreate="true" />
 	</Target>
 
-	<Target Name="BuildMGCPW"
-			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' == 'Windows_NT' and '$(DesignTimeBuild)' != 'True'"
-			DependsOnTargets="MGResolveDependencySlang;MGResolveDependencyDXC"
-			BeforeTargets="CollectPackageReferences">
-		<Exec Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe" ConsoleToMSBuild="true">
-			<Output TaskParameter="ConsoleOutput" PropertyName="MGMSBuild" />
-		</Exec>
-		<!-- Generate Multi-Arch Solution -->
-		<Exec Command="premake5 vs2022" WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" />
-		<!-- Build x64 -->
-		<Exec Command="&quot;$(MGMSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=x64" WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" />
-		<!-- Build arm64 (cross-compile on same host) when building from CI -->
-		<Exec Command="&quot;$(MGMSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=ARM64" WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" Condition="'$(BuildingInsideVisualStudio)' != 'true'" />
+	<!--
+		We build Pipeline.csproj with NativePass=true which builds the C# code
+		and places the dll in the artifacts path, then runs the ctype generator,
+		and then builds the native mgpipeline library.
+	-->
+	<Target
+		Name="PipelinePreCompile"
+		BeforeTargets="CoreCompile"
+		DependsOnTargets="ResolveReferences"
+		Condition="'$(NativePass)' == '' and '$(DesignTimeBuild)' != 'true'">
+
+		<MSBuild
+			Projects="$(MSBuildThisFileDirectory)MonoGame.Framework.Content.Pipeline.csproj"
+			Properties="NativePass=True;BuildProjectReferences=false"
+			Targets="Build;RunCTypesGenerator;BuildMGCPW;BuildMGCPU"
+			RemoveProperties="DisableMonoGameToolAssets" />
 	</Target>
 
-	<Target Name="BuildMGCPU"
-			Condition="'$(DisableNativeBuild)' != 'True' and '$(OS)' != 'Windows_NT' and '$(DesignTimeBuild)' != 'True'"
-			DependsOnTargets="MGResolveDependencySlang;MGResolveDependencyDXC"
-			BeforeTargets="CollectPackageReferences">
-		<PropertyGroup>
-			<!-- Linux/macOS: build for the host architecture (no cross-compilation) -->
-			<NativeArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</NativeArch>
-			<NativeArch Condition="'$(NativeArch)' == ''">x64</NativeArch>
-		</PropertyGroup>
-		<Exec Command="premake5 --mg-arch=$(NativeArch) gmake" WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" />
+	<!-- Support the clean step for the generator -->
+	<Target
+		Name="PipelineClean"
+		AfterTargets="Clean"
+		Condition="'$(NativePass)' == ''">
+
+		<MSBuild
+			Projects="$(MSBuildThisFileDirectory)MonoGame.Framework.Content.Pipeline.csproj"
+			Properties="NativePass=True;BuildProjectReferences=false"
+			Targets="CleanCTypesGenerator"
+			RemoveProperties="DisableMonoGameToolAssets" />		
+	</Target>
+	
+	<!-- Imported during PipelinePreCompile to generate the ctypes headers needed by the native pipeline. -->
+	<Import
+			Project="$(MSBuildThisFileDirectory)..\Tools\MonoGame.Generator.CTypes\Generate.targets"
+			Condition="'$(NativePass)' == 'True'"  />
+
+	<!-- Called from PipelinePreCompile to build the Windows x64/ARM64 native mgpipeline library. -->
+	<Target Name="BuildMGCPW" 
+		Condition="'$(MG_WinX64)' == 'True'" 
+		DependsOnTargets="MGResolveDependencySlang;MGResolveDependencyDXC">
+	  
+		<Exec
+			Command="&quot;$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe&quot; -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe"
+			ConsoleToMSBuild="true">
+			<Output TaskParameter="ConsoleOutput" PropertyName="MG_MSBuild" />
+		</Exec>
+
+		<!-- Generate Multi-Arch Solution -->
+		<Exec
+			Command="premake5 vs2022"
+			WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" />
+
+		<!-- Build x64 -->
+		<Exec
+			Command="&quot;$(MG_MSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=x64"
+			WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" />
+
+		<!-- Build arm64 (cross-compile on same host) when building from CI -->
+		<Exec
+			Command="&quot;$(MG_MSBuild)&quot; pipeline.sln /p:Configuration=$(Configuration) /p:Platform=ARM64"
+			WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/"
+			Condition="'$(MG_WinArm64)' == 'True'" />
+
+	</Target>
+	
+	<!-- Called from PipelinePreCompile to build the MacOS or Linux x64/ARM64 native mgpipeline library. -->
+	<Target Name="BuildMGCPU" 
+		Condition="'$(MG_MacOS)' == 'True' or '$(MG_Linux)' == 'True'"
+		DependsOnTargets="MGResolveDependencySlang;MGResolveDependencyDXC">
+
+		<!-- We build for the host architecture (no cross-compilation) -->
+		<Exec Command="premake5 --mg-arch=$(MG_Arch) gmake" WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" />
 		<Exec Command="make config=$(Configuration.ToLower())" WorkingDirectory="$(MSBuildThisFileDirectory)../native/pipeline/" />
 	</Target>
 

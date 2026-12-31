@@ -13,6 +13,9 @@
     <Configurations>Debug;Release</Configurations>
     <Platforms>AnyCPU</Platforms>
     <IsAotCompatible>true</IsAotCompatible>
+    <CTypesOutput>$(MSBuildThisFileDirectory)..\native\monogame\include\</CTypesOutput>
+    <CTypesInputDll>$(MSBuildThisFileDirectory)..\Artifacts\MonoGame.Framework\Native\$(Configuration)\MonoGame.Framework.dll</CTypesInputDll>
+    <CTypesNamespace>MonoGame.Interop.</CTypesNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -53,4 +56,8 @@
   </ItemGroup>
 
   <Import Project="MonoGame.Framework.Devices.Sensors.targets" />
+
+  <!-- Generate the ctypes needed by the native runtime -->
+  <Import Project="..\Tools\MonoGame.Generator.CTypes\Generate.targets" />
+	
 </Project>
