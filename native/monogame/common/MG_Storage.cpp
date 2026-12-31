@@ -55,7 +55,11 @@ struct MG_StorageContainer
 
 static void _MakeFileOperationPath(char* path, const char* source)
 {
+#ifdef _MSC_VER
+    strcpy_s(path, sizeof(path), source);
+#else
     strcpy(path, source);
+#endif
 
     // We need forward slashes here.
     char* slash = path;
@@ -67,7 +71,7 @@ static void _MakeFileOperationPath(char* path, const char* source)
     }
 
     // SHFileOperationA does not like the trailing slash.
-    int len = strlen(path);
+    size_t len = strlen(path);
     if (path[len - 1] == '\\')
         path[len - 1] = 0;
 
@@ -639,7 +643,7 @@ void MG_Storage_EnumerateContent(MG_StorageContainer* container, mgbyte**& files
 
     MG_EnumerateContent(container, container->root.c_str());
 
-    size = container->content.size();
+    size = (mgint)container->content.size();
     container->results.resize(size);
     for (int i=0; i < size; i++)
         container->results[i] = container->content[i].c_str();
@@ -694,7 +698,17 @@ mgbyte* MG_Storage_FileLoad(MG_StorageContainer* container, const char* name, mg
     std::string path;
     _MG_Storage_MakePath(container, path, name);
 
+#ifdef _MSC_VER
+    FILE* file = nullptr;
+    if (fopen_s(&file, path.c_str(), "rb") != 0)
+    {
+        size = 0;
+        return nullptr;
+    }
+#else
     FILE* file = fopen(path.c_str(), "rb");
+#endif
+     
     if (file == nullptr)
     {
         size = 0;
@@ -728,12 +742,17 @@ mgbool MG_Storage_FileSave(MG_StorageContainer* container, const char* name, mgb
 
     std::string path;
     _MG_Storage_MakeCommitPath(container, path, name);
-
+#ifdef _MSC_VER
+    FILE* file = nullptr;
+    if (fopen_s(&file, path.c_str(), "wb") != 0)
+        return false;
+#else
     FILE* file = fopen(path.c_str(), "wb");
+#endif 
     if (file == nullptr)
         return false;
 
-    int written = fwrite(data, 1, size, file);    
+    size_t written = fwrite(data, 1, size, file);    
     fclose(file);
     
     if (written != size)
