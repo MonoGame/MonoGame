@@ -41,6 +41,8 @@ namespace Microsoft.Xna.Framework
             Microphone.UpdateMicrophones();
 #if NATIVE
             MediaPlayer.PlatformUpdate();
+#elif DESKTOPGL || ANGLE
+            OpenALSoundController.Update();
 #endif
         }
 

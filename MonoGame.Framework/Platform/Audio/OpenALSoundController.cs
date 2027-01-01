@@ -73,6 +73,19 @@ namespace Microsoft.Xna.Framework.Audio
         IntPtr NullContext = IntPtr.Zero;
         private int[] allSourcesArray;
 #if DESKTOPGL || ANGLE
+        private Alc.AlcEventCallback _eventCallback;
+        private volatile bool _deviceChangeRequested = false;
+        private readonly object _deviceChangeLock = new object();
+        private bool _supportsDisconnectExt;
+        private bool _supportsReopenDeviceExt;
+        private const long ReopenRetryIntervalMs = 1000;
+        private const int MaxReopenRetries = 5;
+        private long _nextReopenAttemptTick;
+        private bool _reopenPending;
+        private int _reopenRetriesLeft;
+        private readonly int[] _connectedBuffer = new int[1];
+#endif
+#if DESKTOPGL || ANGLE
 
         // MacOS & Linux shares a limit of 256.
         internal const int MAX_NUMBER_OF_SOURCES = 256;
@@ -103,6 +116,202 @@ namespace Microsoft.Xna.Framework.Audio
 
         public bool SupportsStereoAngles { get; private set;}
 
+#if DESKTOPGL || ANGLE
+        /// <summary>
+        /// Event callback for OpenAL device changes. Called on a background thread.
+        /// Cannot make AL/ALC calls directly from this callback.
+        /// </summary>
+        private void OnDeviceEvent(int eventType, int deviceType, IntPtr device, int messageLength, string message, IntPtr userParam)
+        {
+            var evtType = (AlcEventType)eventType;
+            var devType = (AlcDeviceType)deviceType;
+
+            if (devType != AlcDeviceType.PlaybackDevice)
+                return;
+
+            // A new default device or a removed device may need a reopen. Other don;'t
+            if (evtType == AlcEventType.DefaultDeviceChanged
+            || evtType == AlcEventType.DeviceRemoved)
+            {
+                // Reopen on the main thread
+                lock (_deviceChangeLock)
+                {
+                    _deviceChangeRequested = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Checks if a device change was requested and handles it.
+        /// Should be called from a safe context (not from the event callback).
+        /// </summary>
+        public void ProcessDeviceChanges()
+        {
+            bool isChangeRequested = false;
+            lock (_deviceChangeLock)
+            {
+                isChangeRequested = _deviceChangeRequested;
+                _deviceChangeRequested = false;
+            }
+
+            // Check if the current device has been disconnected (unplugged)
+            bool isDisconnected = _supportsDisconnectExt && CheckDeviceDisconnected();
+
+            if (isChangeRequested)
+            {
+                _reopenPending = true;
+                _reopenRetriesLeft = MaxReopenRetries;
+            }
+
+            if (!_reopenPending && !isDisconnected)
+                return;
+
+            // Don't retry every frame if the device can't be reopened.
+            var now = Environment.TickCount64;
+            if (now < _nextReopenAttemptTick)
+                return;
+
+            if (ReopenDefaultDevice())
+            {
+                _reopenPending = false;
+                _nextReopenAttemptTick = 0;
+            }
+            else
+            {
+                // Try again after the interval, until the retries run out.
+                // A disconnected device keeps retrying until it comes back.
+                _nextReopenAttemptTick = now + ReopenRetryIntervalMs;
+                if (_reopenRetriesLeft > 0)
+                    _reopenRetriesLeft--;
+                else
+                    _reopenPending = false;
+            }
+        }
+
+        /// <summary>
+        /// Checks if the current audio device has been disconnected.
+        /// Uses ALC_EXT_disconnect extension to poll device connection status.
+        /// </summary>
+        private bool CheckDeviceDisconnected()
+        {
+            try
+            {
+                Alc.GetInteger(_device, AlcGetInteger.Connected, 1, _connectedBuffer);
+
+                // If connected is 0 (ALC_FALSE), the device is disconnected
+                return _connectedBuffer[0] == 0;
+            }
+            catch
+            {
+                // If the extension isn't available or query fails, assume connected
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Reopens the audio device using the current system default.
+        /// </summary>
+        /// <returns>True if the device was reopened.</returns>
+        private bool ReopenDefaultDevice()
+        {
+            if (!_supportsReopenDeviceExt || _device == IntPtr.Zero)
+                return false;
+            
+            try
+            {
+                // Reopen with null to use the new default device
+                // Pass empty attribute array to maintain current settings
+                bool success = Alc.ReopenDevice(_device, null, Array.Empty<int>());
+
+                if (!success)
+                {
+                    // If reopening fails, log but don't crash
+                    // The audio will continue using the old device
+                    System.Diagnostics.Debug.WriteLine("Failed to reopen OpenAL device with new default");
+                }
+
+                return success;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Exception reopening OpenAL device: {ex.Message}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Initializes device change detection using ALC_SOFT_system_events extension.
+        /// </summary>
+        private void InitializeDeviceChangeDetection()
+        {
+            _supportsDisconnectExt = Alc.IsExtensionPresent(_device, "ALC_EXT_disconnect");
+            _supportsReopenDeviceExt = Alc.IsExtensionPresent(_device, "ALC_SOFT_reopen_device");
+
+            if (!Alc.TryLoadDeviceChangeFunctions())
+            {
+                System.Diagnostics.Debug.WriteLine("OpenAL device change detection functions were not available");
+                return;
+            }
+
+            try
+            {
+                // Check if the system events extension is supported
+                var defaultDeviceChangeSupport = (AlcEventSupport)Alc.EventIsSupported(
+                    (int)AlcEventType.DefaultDeviceChanged,
+                    (int)AlcDeviceType.PlaybackDevice);
+
+                if (defaultDeviceChangeSupport == AlcEventSupport.Supported)
+                {
+                    // Store the callback to prevent it from being garbage collected
+                    _eventCallback = OnDeviceEvent;
+
+                    // Register the event callback
+                    Alc.EventCallback(_eventCallback, IntPtr.Zero);
+
+                    // Enable the default device changed/added/removed events
+                    int[] events =
+                    {
+                        (int)AlcEventType.DefaultDeviceChanged,
+                        (int)AlcEventType.DeviceAdded,
+                        (int)AlcEventType.DeviceRemoved
+                    };
+                    bool enableSuccess = Alc.EventControl(events.Length, events, true);
+
+                    if (enableSuccess)
+                    {
+                        System.Diagnostics.Debug.WriteLine("OpenAL device change detection enabled");
+                    }
+                    else
+                    {
+                        System.Diagnostics.Debug.WriteLine("Failed to enable OpenAL device change detection");
+                    }
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine("OpenAL device change detection not supported on this platform");
+                }
+            }
+            catch (Exception ex)
+            {
+                // Extension may not be available or supported
+                // This is not a critical error, so just log and continue
+                System.Diagnostics.Debug.WriteLine($"Could not initialize device change detection: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Called from FrameworkDispatcher.Update()
+        /// If _instance is null it will return immediately.
+        /// </summary>
+        internal static void Update()
+        {
+            if (_instance == null)
+                return;
+
+            _instance.ProcessDeviceChanges();
+        }
+#endif
+
         /// <summary>
         /// Sets up the hardware resources used by the controller.
         /// </summary>
@@ -117,6 +326,11 @@ namespace Microsoft.Xna.Framework.Audio
                 Microphone.PopulateCaptureDevices();
 
             SupportsStereoAngles = AL.IsExtensionPresent ("AL_EXT_STEREO_ANGLES");
+
+#if DESKTOPGL || ANGLE
+            // Initialize device change detection if supported
+            InitializeDeviceChangeDetection();
+#endif
 
             // We have hardware here and it is ready
 
@@ -259,9 +473,9 @@ namespace Microsoft.Xna.Framework.Audio
                 // Activate the instance or else the interruption handler will not be called.
                 AVAudioSession.SharedInstance().SetActive(true);
 
-                int[] attribute = new int[0];
+                int[] attribute = Array.Empty<int>();
 #else
-                int[] attribute = new int[0];
+                int[] attribute = Array.Empty<int>();
 #endif
 
                 _context = Alc.CreateContext(_device, attribute);
@@ -316,7 +530,7 @@ namespace Microsoft.Xna.Framework.Audio
 			}
 		}
 
-        public static EffectsExtension Efx
+        internal static EffectsExtension Efx
         {
             get
             {
@@ -378,6 +592,30 @@ namespace Microsoft.Xna.Framework.Audio
             {
                 if (disposing)
                 {
+#if DESKTOPGL || ANGLE
+                    // Disable device change events before cleanup
+                    try
+                    {
+                        if (_eventCallback != null)
+                        {
+                            int[] events =
+                            {
+                                (int)AlcEventType.DefaultDeviceChanged,
+                                (int)AlcEventType.DeviceAdded,
+                                (int)AlcEventType.DeviceRemoved
+                            };
+
+                            Alc.EventControl(events.Length, events, false);
+                            Alc.EventCallback(null, IntPtr.Zero);
+                            _eventCallback = null;
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore errors during cleanup
+                    }
+#endif
+
                     for (int i = 0; i < allSourcesArray.Length; i++)
                     {
                         AL.DeleteSource(allSourcesArray[i]);
